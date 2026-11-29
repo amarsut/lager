@@ -211,6 +211,8 @@ const App = () => {
     const [hasUnread, setHasUnread] = useState(false);
     const [isChatOpen, setIsChatOpen] = useState(false);
     const [isOnline, setIsOnline] = useState(navigator.onLine);
+    const [wasteResetDate, setWasteResetDate] = useState(() => localStorage.getItem('sys_waste_oil_reset') || '2025-11-22');
+    const [wasteOilOffset, setWasteOilOffset] = useState(() => parseFloat(localStorage.getItem('sys_waste_oil_offset')) || 0);
     const [isSpotlightOpen, setIsSpotlightOpen] = useState(false);
     const [globalVehicle, setGlobalVehicle] = useState(null);
 
@@ -583,6 +585,72 @@ const App = () => {
 
     useEffect(() => {
         if (!user) return;
+        return db.collection('settings').doc('inventory').onSnapshot(doc => {
+            if (doc.exists) {
+                const d = doc.data();
+                if (d.wasteOilResetDate) setWasteResetDate(d.wasteOilResetDate);
+                if (d.wasteOilOffset !== undefined) setWasteOilOffset(parseFloat(d.wasteOilOffset) || 0);
+            }
+        });
+    }, [user]);
+
+    const wasteOilVolume = useMemo(() => {
+        if (!wasteResetDate) return 0;
+        const now = new Date();
+        const localNow = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        let total = 0;
+        allJobs.forEach(job => {
+            if (!job.datum || job.datum < wasteResetDate || job.datum > localNow) return;
+            const jobUtgifter = Array.isArray(job.utgifter) ? job.utgifter : [];
+            jobUtgifter.forEach(u => {
+                const desc = (u.namn || "").toLowerCase();
+                if (desc.includes('olja')) {
+                    const antalVal = parseFloat(String(u.antal || "0").replace(',', '.'));
+                    const cleanName = (u.namn || "").replace(/\d+\s*kr\/l/gi, '');
+                    const match = cleanName.match(/(\d+[.,]\d+|\d+)/);
+                    let vol = match ? parseFloat(match[0].replace(',', '.')) : 0;
+                    if (vol === 0 && antalVal > 0 && antalVal < 20) vol = antalVal;
+                    const costVal = parseFloat(String(u.kostnad || "0").replace(',', '.'));
+                    if (vol === 0 && costVal < 15) vol = costVal;
+                    total += vol;
+                }
+            });
+        });
+        return total + (parseFloat(wasteOilOffset) || 0);
+    }, [allJobs, wasteResetDate, wasteOilOffset]);
+
+    const handleQuickEmptyWasteOil = useCallback(async () => {
+        if (!confirm("Markera oljeuppsamlaren som tömd?")) return;
+        const now = new Date();
+        const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        localStorage.setItem('sys_waste_oil_reset', localIso);
+        localStorage.setItem('sys_waste_oil_offset', '0');
+        setWasteResetDate(localIso);
+        setWasteOilOffset(0);
+        try {
+            await db.collection('settings').doc('inventory').set({ wasteOilResetDate: localIso, wasteOilOffset: 0 }, { merge: true });
+        } catch (err) {
+            console.error("Firebase wasteOil error:", err);
+        }
+    }, []);
+
+    const handleSetManualWasteOil = useCallback(async (liters) => {
+        const val = Math.max(0, parseFloat(String(liters).replace(',', '.')) || 0);
+        const now = new Date();
+        const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        localStorage.setItem('sys_waste_oil_reset', localIso);
+        localStorage.setItem('sys_waste_oil_offset', String(val));
+        setWasteResetDate(localIso);
+        setWasteOilOffset(val);
+        try {
+            await db.collection('settings').doc('inventory').set({ wasteOilResetDate: localIso, wasteOilOffset: val }, { merge: true });
+        } catch (err) {
+            console.error("Firebase wasteOil error:", err);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!user) return;
         return db.collection("lager")
             .limit(200) // <--- Här är det viktiga skyddet
             .onSnapshot(snap => {
@@ -806,6 +874,39 @@ const App = () => {
                         </>
                     )}
 
+                    {wasteOilVolume >= 24 && (
+                        <div className={`w-full shrink-0 z-[180] px-3 py-2.5 sm:px-6 border-b flex items-center justify-between gap-3 transition-colors ${
+                            wasteOilVolume >= 27
+                                ? 'bg-red-600 text-white border-red-700'
+                                : 'bg-amber-500 text-zinc-950 border-amber-600'
+                        }`}>
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <window.Icon name="alert-triangle" size={16} className={`shrink-0 ${wasteOilVolume >= 27 ? 'animate-pulse' : ''}`} />
+                                <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2 min-w-0">
+                                    <span className="text-[11px] sm:text-[12px] font-black uppercase tracking-wider truncate">
+                                        {wasteOilVolume >= 27 ? 'Spilloljeuppsamlare full — Töm nu' : 'Spilloljeuppsamlare snart full'}
+                                    </span>
+                                    <span className={`text-[11px] font-mono font-bold shrink-0 ${wasteOilVolume >= 27 ? 'text-red-100' : 'text-zinc-900/80'}`}>
+                                        ({wasteOilVolume.toFixed(1)} / 30 L)
+                                    </span>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleQuickEmptyWasteOil}
+                                className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest shrink-0 transition-all active:scale-95 flex items-center gap-1.5 ${
+                                    wasteOilVolume >= 27
+                                        ? 'bg-white text-red-600 hover:bg-red-50'
+                                        : 'bg-zinc-950 text-white hover:bg-zinc-800'
+                                }`}
+                            >
+                                <window.Icon name="rotate-ccw" size={12} />
+                                <span className="hidden sm:inline">Markera som tömd</span>
+                                <span className="sm:hidden">Tömd</span>
+                            </button>
+                        </div>
+                    )}
+
                     <div id="main-scroll-area" className={`flex-1 overflow-y-auto overscroll-none lg:p-8 space-y-6 pb-20 lg:pb-8 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] ${['DASHBOARD', 'PROGNOS', 'CALENDAR', 'NEW_JOB', 'CUSTOMERS', 'GARAGE', 'OIL_SUPPLY', 'ACTIVE_JOBS', 'VEHICLES', 'INVOICE', 'SETTINGS'].includes(view) ? 'p-0' : 'p-4'}`}>
                         {/* BEFINTLIGA VYER */}
                         {view === 'DASHBOARD' && window.DashboardView && <window.DashboardView allJobs={allJobs} filteredJobs={filteredJobs} setEditingJob={setEditingJob} setView={navigateTo} activeFilter={activeFilter} setActiveFilter={setActiveFilter} statusCounts={statusCounts} globalSearch={globalSearch} setGlobalSearch={setGlobalSearch} />}
@@ -815,14 +916,14 @@ const App = () => {
                         {view === 'LAGER' && window.LagerView && <window.LagerView allJobs={allJobs} />} 
                         {view === 'CUSTOMERS' && window.CustomersView && <window.CustomersView allJobs={allJobs} setView={navigateTo} viewParams={viewParams} setEditingJob={setEditingJob} />}
                         {view === 'CALENDAR' && window.CalendarView && <window.CalendarView allJobs={allJobs} setEditingJob={setEditingJob} setView={navigateTo} />}
-                        {view === 'OIL_SUPPLY' && window.SupplyView && <window.SupplyView allJobs={allJobs} setView={navigateTo} />}
+                        {view === 'OIL_SUPPLY' && window.SupplyView && <window.SupplyView allJobs={allJobs} setView={navigateTo} wasteOilVolume={wasteOilVolume} onEmptyWasteOil={handleQuickEmptyWasteOil} />}
                         {view === 'CHAT' && window.innerWidth < 1024 && window.ChatView && <window.ChatView user={user} setView={navigateTo} viewParams={viewParams} />}
                         {view === 'STATISTICS' && window.StatisticsView && <window.StatisticsView allJobs={allJobs} />}
                         {view === 'REFERENCE' && window.ReferenceView && <window.ReferenceView setView={navigateTo} />}
                         {view === 'GAMES' && window.GamesView && <window.GamesView />}
 
                         {/* NYA VYER (Visar platshållare om komponenten inte skapats ännu) */}
-                        {view === 'SETTINGS' && (window.SettingsView ? <window.SettingsView user={user} enableJobLimit={enableJobLimit} setEnableJobLimit={setEnableJobLimit} isDark={isDark} setIsDark={setIsDark} isNightLight={isNightLight} setIsNightLight={setIsNightLight} /> : <div className="p-8 text-zinc-500 font-bold uppercase tracking-widest text-center mt-20">Laddar Inställningar...</div>)}
+                        {view === 'SETTINGS' && (window.SettingsView ? <window.SettingsView user={user} enableJobLimit={enableJobLimit} setEnableJobLimit={setEnableJobLimit} isDark={isDark} setIsDark={setIsDark} isNightLight={isNightLight} setIsNightLight={setIsNightLight} wasteOilVolume={wasteOilVolume} onSetManualWasteOil={handleSetManualWasteOil} /> : <div className="p-8 text-zinc-500 font-bold uppercase tracking-widest text-center mt-20">Laddar Inställningar...</div>)}
                     </div>
 
                     {/* Mobila Bottenmenyn (Klassisk men renare, utan text) */}
