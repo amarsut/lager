@@ -69,9 +69,10 @@ const ThreeWayToggle = ({ value, onChange, jobId }) => {
     );
 };
 
-window.SupplyView = ({ allJobs, setView }) => {
+window.SupplyView = ({ allJobs, setView, wasteOilVolume = 0, onEmptyWasteOil }) => {
     const [jobs, setJobs] = React.useState([]);
     const [settings, setSettings] = React.useState({ oilStartDate: '2025-11-22', oilStartAmount: 235 });
+    const [wasteResetDate, setWasteResetDate] = React.useState('2025-11-22');
     const [loading, setLoading] = React.useState(true);
     
     const [isEditing, setIsEditing] = React.useState(false);
@@ -85,8 +86,16 @@ window.SupplyView = ({ allJobs, setView }) => {
         const unsubSettings = db.collection('settings').doc('inventory').onSnapshot(doc => {
             if (doc.exists) {
                 const data = doc.data();
-                setSettings(data);
-                setEditConfig({ date: data.oilStartDate || '', amount: data.oilStartAmount || '' });
+                const safeDate = data.oilStartDate || '2025-11-22';
+                const safeAmount = data.oilStartAmount !== undefined ? data.oilStartAmount : 235;
+                setSettings({ oilStartDate: safeDate, oilStartAmount: safeAmount });
+                setEditConfig({ date: safeDate, amount: safeAmount });
+            }
+        });
+
+        const unsubWaste = db.collection('settings').doc('wasteOil').onSnapshot(doc => {
+            if (doc.exists && doc.data().resetDate) {
+                setWasteResetDate(doc.data().resetDate);
             }
         });
 
@@ -98,7 +107,7 @@ window.SupplyView = ({ allJobs, setView }) => {
                 setLoading(false);
             });
 
-        return () => { unsubSettings(); unsubJobs(); };
+        return () => { unsubSettings(); unsubWaste(); unsubJobs(); };
     }, []);
 
     const handleSaveSettings = async () => {
@@ -111,6 +120,19 @@ window.SupplyView = ({ allJobs, setView }) => {
         } catch (error) {
             console.error("Kunde inte spara inställningar:", error);
             alert("Fel vid sparande av inställningar.");
+        }
+    };
+
+    const handleEmptyWasteOil = async () => {
+        if (!confirm("Markera oljeuppsamlaren som tömd och nollställ räknaren?")) return;
+        try {
+            const now = new Date();
+            const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+            await window.db.collection('settings').doc('wasteOil').set({
+                resetDate: localIso
+            }, { merge: true });
+        } catch (error) {
+            console.error("Kunde inte nollställa uppsamlare:", error);
         }
     };
 
@@ -134,6 +156,7 @@ window.SupplyView = ({ allJobs, setView }) => {
         
         const startDate = settings.oilStartDate;
         const startAmount = parseFloat(settings.oilStartAmount) || 0;
+        let wasteOilUsed = 0;
 
         jobs.forEach(job => {
             if (!job.datum || job.datum < startDate) return;
@@ -144,8 +167,11 @@ window.SupplyView = ({ allJobs, setView }) => {
             jobUtgifter.forEach(u => {
                 const desc = (u.namn || "").toLowerCase();
                 if (desc.includes('olja')) {
-                    const match = u.namn.match(/(\d+[.,]\d+|\d+)/);
+                    const antalVal = parseFloat(String(u.antal || "0").replace(',', '.'));
+                    const cleanName = (u.namn || "").replace(/\d+\s*kr\/l/gi, '');
+                    const match = cleanName.match(/(\d+[.,]\d+|\d+)/);
                     let detectedVolume = match ? parseFloat(match[0].replace(',', '.')) : 0;
+                    if (detectedVolume === 0 && antalVal > 0 && antalVal < 20) detectedVolume = antalVal;
                     const costVal = parseFloat(String(u.kostnad || "0").replace(',', '.'));
                     if (detectedVolume === 0 && costVal < 15) detectedVolume = costVal;
                     oilInThisJob += detectedVolume;
@@ -159,6 +185,10 @@ window.SupplyView = ({ allJobs, setView }) => {
                 if (source === 'FAT') totalUsed += oilInThisJob;
                 else if (source === 'JOBBET') totalJobbet += oilInThisJob;
                 else totalAnnan += oilInThisJob;
+
+                if (job.datum >= wasteResetDate) {
+                    wasteOilUsed += oilInThisJob;
+                }
                 
                 usageHistory.push({
                     id: job.id,
@@ -187,9 +217,13 @@ window.SupplyView = ({ allJobs, setView }) => {
             estimatedMissions,
             fillPercentage,
             potentialRevenue,
-            isLow: currentVolume < (startAmount * 0.15)
+            isLow: currentVolume < (startAmount * 0.15),
+            wasteOil: wasteOilVolume,
+            wastePercentage: Math.min(100, Math.max(0, (wasteOilVolume / 30) * 100)),
+            isWasteWarning: wasteOilVolume >= 24,
+            isWasteCritical: wasteOilVolume >= 27
         };
-    }, [jobs, settings]);
+    }, [jobs, settings, wasteOilVolume]);
 
     const handleJobClick = (id) => {
         const job = allJobs.find(j => j.id === id);
@@ -234,7 +268,7 @@ window.SupplyView = ({ allJobs, setView }) => {
             </div>
 
             <div className="px-4 lg:px-0 space-y-4">
-                
+
                 {/* METRICS GRID (Tajtare padding och fontstorlekar) */}
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3 lg:gap-4">
                     
