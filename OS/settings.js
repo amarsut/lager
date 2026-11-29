@@ -26,10 +26,20 @@ const SettingToggle = ({ label, description, icon, active, onChange, danger = fa
     </div>
 );
 
-window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isDark, setIsDark, isNightLight, setIsNightLight }) => {
+window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isDark, setIsDark, isNightLight, setIsNightLight, wasteOilVolume = 0, onSetManualWasteOil }) => {
     
     const [isCompact, setIsCompact] = React.useState(() => localStorage.getItem('autogrid_table_density') === 'compact');
     const [cacheCleared, setCacheCleared] = React.useState(false);
+    const [manualWasteOil, setManualWasteOil] = React.useState('');
+    const [wasteSaved, setWasteSaved] = React.useState(false);
+
+    const handleSaveWasteOil = () => {
+        if (manualWasteOil === '' || !onSetManualWasteOil) return;
+        onSetManualWasteOil(manualWasteOil);
+        setManualWasteOil('');
+        setWasteSaved(true);
+        setTimeout(() => setWasteSaved(false), 2500);
+    };
 
     const handleCompactToggle = (val) => {
         setIsCompact(val);
@@ -102,6 +112,40 @@ window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isD
                                 <SafeIcon name={cacheCleared ? "check" : "trash-2"} size={14} /> 
                                 {cacheCleared ? "Rensad" : "Rensa Cache"}
                             </button>
+                        </div>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 bg-white dark:bg-[#182032] border border-zinc-200 dark:border-white/5 rounded-2xl">
+                            <div className="flex items-center gap-4">
+                                <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+                                    <SafeIcon name="droplet" size={18} />
+                                </div>
+                                <div className="flex flex-col">
+                                    <span className="text-[13px] font-bold text-zinc-900 dark:text-white leading-tight mb-0.5">
+                                        Spilloljeuppsamlare ({wasteOilVolume.toFixed(1)} / 30 L)
+                                    </span>
+                                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                                        Justera aktuell nivå manuellt i liter vid kalibrering eller test.
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <input
+                                    type="number"
+                                    step="0.5"
+                                    min="0"
+                                    placeholder={wasteOilVolume.toFixed(1)}
+                                    value={manualWasteOil}
+                                    onChange={(e) => setManualWasteOil(e.target.value)}
+                                    className="w-20 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 text-[12px] font-mono font-bold text-zinc-900 dark:text-white text-right outline-none focus:border-orange-500"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={handleSaveWasteOil}
+                                    className={`px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all shadow-sm flex items-center gap-1.5 active:scale-95 ${wasteSaved ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20' : 'bg-orange-500 hover:bg-orange-600 text-white'}`}
+                                >
+                                    <SafeIcon name={wasteSaved ? "check" : "save"} size={14} />
+                                    {wasteSaved ? "Sparad" : "Spara"}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
