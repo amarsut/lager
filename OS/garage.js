@@ -68,11 +68,11 @@ const TimelineItem = ({ j, isHighlighted, isLast, setView, onClose }) => {
                 
                 {/* Rad 2: Kundnamn och Pris på exakt samma baslinje */}
                 <div className="flex justify-between items-baseline gap-3">
-                    <h4 className="text-[13px] sm:text-[14px] font-bold text-slate-800 dark:text-white truncate group-hover:text-orange-500 transition-colors">
+                    <h4 className="text-[13px] sm:text-[14px] font-bold text-slate-800 dark:text-white truncate group-hover:text-orange-500 transition-colors sensitive-data">
                         {j.kundnamn}
                     </h4>
                     
-                    <div className="shrink-0 flex items-baseline gap-1">
+                    <div className="shrink-0 flex items-baseline gap-1 sensitive-data">
                         <span className="font-mono text-[16px] sm:text-[18px] font-bold text-slate-800 dark:text-white tracking-tight group-hover:text-orange-500 transition-colors">
                             {parseInt(j.kundpris||0).toLocaleString()}
                         </span>
@@ -421,7 +421,7 @@ const VehicleProfile = ({ v, highlightId, onClose, setView }) => {
                             {/* ÄGARE */}
                             {v.customer && v.customer !== 'Okänd' && (
                                 <p className="text-white text-[13px] md:text-[14px] font-bold uppercase mt-1.5 flex items-center gap-1.5 truncate">
-                                    <SafeIcon name="user" size={14} className="opacity-80" /> {v.customer}
+                                    <SafeIcon name="user" size={14} className="opacity-80" /> <span className="sensitive-data">{v.customer}</span>
                                 </p>
                             )}
                         </div>
@@ -979,7 +979,7 @@ window.GarageView = ({ allJobs, setView }) => {
                                                     </div>
                                                 </div>
                                                 <div className="flex flex-col items-end shrink-0">
-                                                    <span className="font-mono font-black text-[14px] text-zinc-900 dark:text-white">{(v.totalRevenue/1000).toFixed(1)}k</span>
+                                                    <span className="font-mono font-black text-[14px] text-zinc-900 dark:text-white sensitive-data">{(v.totalRevenue/1000).toFixed(1)}k</span>
                                                     <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">{v.visitCount} Besök</span>
                                                 </div>
                                             </div>
@@ -996,7 +996,7 @@ window.GarageView = ({ allJobs, setView }) => {
                                                 </div>
                                                 
                                                 <div className="w-1/4">
-                                                    <span className="text-[13px] font-black text-zinc-700 dark:text-zinc-300 uppercase truncate block pr-4">{v.customer}</span>
+                                                    <span className="text-[13px] font-black text-zinc-700 dark:text-zinc-300 uppercase truncate block pr-4 sensitive-data">{v.customer}</span>
                                                 </div>
 
                                                 <div className="w-1/6">
@@ -1004,7 +1004,7 @@ window.GarageView = ({ allJobs, setView }) => {
                                                 </div>
 
                                                 <div className="w-1/4 text-right pr-6 flex items-center justify-end gap-4 relative">
-                                                    <span className="text-[16px] font-light tracking-tighter text-zinc-900 dark:text-white group-hover:scale-105 transition-transform origin-right">
+                                                    <span className="text-[16px] font-light tracking-tighter text-zinc-900 dark:text-white group-hover:scale-105 transition-transform origin-right sensitive-data">
                                                         {v.totalRevenue.toLocaleString()} <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">kr</span>
                                                     </span>
                                                     <div className="absolute right-0 opacity-0 group-hover:opacity-100 transition-all -translate-x-2 group-hover:translate-x-0">
