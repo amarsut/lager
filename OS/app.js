@@ -588,36 +588,64 @@ const App = () => {
         return db.collection('settings').doc('inventory').onSnapshot(doc => {
             if (doc.exists) {
                 const d = doc.data();
-                if (d.wasteOilResetDate) setWasteResetDate(d.wasteOilResetDate);
-                if (d.wasteOilOffset !== undefined) setWasteOilOffset(parseFloat(d.wasteOilOffset) || 0);
+                const localReset = localStorage.getItem('sys_waste_oil_reset');
+                const localOffset = localStorage.getItem('sys_waste_oil_offset');
+                if (d.wasteOilResetDate && (!localReset || d.wasteOilResetDate >= localReset)) {
+                    setWasteResetDate(d.wasteOilResetDate);
+                    localStorage.setItem('sys_waste_oil_reset', d.wasteOilResetDate);
+                }
+                if (d.wasteOilOffset !== undefined && localOffset === null) {
+                    const parsedOffset = parseFloat(d.wasteOilOffset) || 0;
+                    setWasteOilOffset(parsedOffset);
+                    localStorage.setItem('sys_waste_oil_offset', String(parsedOffset));
+                }
             }
         });
     }, [user]);
 
+    const extractJobOil = useCallback((job) => {
+        const jobUtgifter = Array.isArray(job.utgifter) ? job.utgifter : [];
+        let jobVol = 0;
+        jobUtgifter.forEach(u => {
+            const desc = (u.namn || "").toLowerCase();
+            if (desc.includes('olja')) {
+                const antalVal = parseFloat(String(u.antal || "0").replace(',', '.'));
+                const cleanName = (u.namn || "").replace(/\d+\s*kr\/l/gi, '');
+                const match = cleanName.match(/(\d+[.,]\d+|\d+)/);
+                let vol = match ? parseFloat(match[0].replace(',', '.')) : 0;
+                if (vol === 0 && antalVal > 0 && antalVal < 20) vol = antalVal;
+                const costVal = parseFloat(String(u.kostnad || "0").replace(',', '.'));
+                if (vol === 0 && costVal < 15) vol = costVal;
+                jobVol += vol;
+            }
+        });
+        return jobVol;
+    }, []);
+
     const wasteOilVolume = useMemo(() => {
         if (!wasteResetDate) return 0;
-        const now = new Date();
-        const localNow = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
         let total = 0;
         allJobs.forEach(job => {
-            if (!job.datum || job.datum < wasteResetDate || job.datum > localNow) return;
-            const jobUtgifter = Array.isArray(job.utgifter) ? job.utgifter : [];
-            jobUtgifter.forEach(u => {
-                const desc = (u.namn || "").toLowerCase();
-                if (desc.includes('olja')) {
-                    const antalVal = parseFloat(String(u.antal || "0").replace(',', '.'));
-                    const cleanName = (u.namn || "").replace(/\d+\s*kr\/l/gi, '');
-                    const match = cleanName.match(/(\d+[.,]\d+|\d+)/);
-                    let vol = match ? parseFloat(match[0].replace(',', '.')) : 0;
-                    if (vol === 0 && antalVal > 0 && antalVal < 20) vol = antalVal;
-                    const costVal = parseFloat(String(u.kostnad || "0").replace(',', '.'));
-                    if (vol === 0 && costVal < 15) vol = costVal;
-                    total += vol;
-                }
-            });
+            const isDone = String(job.status || '').toUpperCase() === 'KLAR';
+            if (!isDone) return;
+            const jobTime = job.updatedAt || job.datum || '';
+            if (jobTime && jobTime < wasteResetDate) return;
+            total += extractJobOil(job);
         });
         return total + (parseFloat(wasteOilOffset) || 0);
-    }, [allJobs, wasteResetDate, wasteOilOffset]);
+    }, [allJobs, wasteResetDate, wasteOilOffset, extractJobOil]);
+
+    const upcomingBookedOil = useMemo(() => {
+        let bookedTotal = 0;
+        allJobs.forEach(job => {
+            const isBooked = String(job.status || '').toUpperCase() === 'BOKAD';
+            if (!isBooked) return;
+            bookedTotal += extractJobOil(job);
+        });
+        return bookedTotal;
+    }, [allJobs, extractJobOil]);
+
+    const projectedWasteOil = wasteOilVolume + upcomingBookedOil;
 
     const handleQuickEmptyWasteOil = useCallback(async () => {
         if (!confirm("Markera oljeuppsamlaren som tömd?")) return;
@@ -874,19 +902,25 @@ const App = () => {
                         </>
                     )}
 
-                    {wasteOilVolume >= 24 && (
+                    {(wasteOilVolume >= 24 || projectedWasteOil >= 28) && (
                         <div className={`w-full shrink-0 z-[180] px-3 py-2.5 sm:px-6 border-b flex items-center justify-between gap-3 transition-colors ${
-                            wasteOilVolume >= 27
+                            wasteOilVolume >= 27 || projectedWasteOil > 30
                                 ? 'bg-red-600 text-white border-red-700'
                                 : 'bg-amber-500 text-zinc-950 border-amber-600'
                         }`}>
                             <div className="flex items-center gap-2.5 min-w-0">
-                                <window.Icon name="alert-triangle" size={16} className={`shrink-0 ${wasteOilVolume >= 27 ? 'animate-pulse' : ''}`} />
+                                <window.Icon name="alert-triangle" size={16} className={`shrink-0 ${wasteOilVolume >= 27 || projectedWasteOil > 30 ? 'animate-pulse' : ''}`} />
                                 <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2 min-w-0">
                                     <span className="text-[11px] sm:text-[12px] font-black uppercase tracking-wider truncate">
-                                        {wasteOilVolume >= 27 ? 'Spilloljeuppsamlare full — Töm nu' : 'Spilloljeuppsamlare snart full'}
+                                        {wasteOilVolume >= 27
+                                            ? 'Spilloljeuppsamlare full — Töm nu'
+                                            : projectedWasteOil > 30
+                                            ? `Bokade jobb (${upcomingBookedOil.toFixed(1)} L) passerar 30 L`
+                                            : projectedWasteOil >= 28
+                                            ? `Bokade jobb tar nivån till ${projectedWasteOil.toFixed(1)} L`
+                                            : 'Spilloljeuppsamlare snart full'}
                                     </span>
-                                    <span className={`text-[11px] font-mono font-bold shrink-0 ${wasteOilVolume >= 27 ? 'text-red-100' : 'text-zinc-900/80'}`}>
+                                    <span className={`text-[11px] font-mono font-bold shrink-0 ${wasteOilVolume >= 27 || projectedWasteOil > 30 ? 'text-red-100' : 'text-zinc-900/80'}`}>
                                         ({wasteOilVolume.toFixed(1)} / 30 L)
                                     </span>
                                 </div>
