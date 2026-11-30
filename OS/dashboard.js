@@ -571,7 +571,7 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                         
                         <div className="flex flex-col min-w-0 flex-1">
                             <div className="flex items-center gap-2 min-w-0 flex-1">
-                                <span className="text-[15px] font-bold tracking-tight truncate text-zinc-900 dark:text-white group-hover:text-orange-500 transition-colors shrink-0 max-w-[50%]">
+                                <span className="text-[15px] font-bold tracking-tight truncate text-zinc-900 dark:text-white group-hover:text-orange-500 transition-colors shrink-0 max-w-[50%] sensitive-data">
                                     {job.kundnamn}
                                 </span>
                                 {displayModel && displayModel !== '-' && (
@@ -747,7 +747,7 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                 </div>
 
                 {/* Pris */}
-                <div className="shrink-0 text-right">
+                <div className="shrink-0 text-right sensitive-data">
                     {price > 0 ? (
                         <div className="flex flex-col items-end">
                             {paid > 0 && remaining > 0 ? (
@@ -1095,7 +1095,7 @@ window.DashboardWidgets = React.memo(({ allJobs, setView, activeFilter, setActiv
                                 <div key={job.id} onClick={() => setView && setView('NEW_JOB', { job })} className="flex items-start gap-3 cursor-pointer group">
                                     <window.Icon name="users" size={14} className="text-zinc-500 group-hover:text-[#308a8a] transition-colors mt-[3px] shrink-0" />
                                     <span className="text-[13px] text-[#308a8a] dark:text-[#40a09b] group-hover:underline leading-relaxed truncate font-medium">
-                                        {orderNr}, {displayName}, {displayReg}
+                                        {orderNr}, <span className="sensitive-data">{displayName}</span>, {displayReg}
                                     </span>
                                 </div>
                             );
@@ -1205,7 +1205,7 @@ window.DashboardWidgets = React.memo(({ allJobs, setView, activeFilter, setActiv
                         <h3 className="text-[16px] text-zinc-800 dark:text-zinc-200 leading-none">
                             Att Fakturera
                         </h3>
-                        <div className="text-[16px] font-normal tabular-nums text-zinc-800 dark:text-zinc-200 leading-none">
+                        <div className="text-[16px] font-normal tabular-nums text-zinc-800 dark:text-zinc-200 leading-none sensitive-data">
                             {invoiceStats.total.toLocaleString('sv-SE')} <span className="text-[12px] text-zinc-400 font-normal ml-0.5">kr</span>
                         </div>
                     </div>
@@ -1223,7 +1223,7 @@ window.DashboardWidgets = React.memo(({ allJobs, setView, activeFilter, setActiv
                                 const percentage = invoiceStats.total > 0 ? Math.round((amount / invoiceStats.total) * 100) : 0;
                                 return (
                                     <div key={idx} className="flex flex-col gap-1.5 cursor-pointer group" onClick={() => setActiveFilter && setActiveFilter('FAKTURERAS')}>
-                                        <div className="flex justify-between items-end text-[13px] font-medium text-zinc-700 dark:text-zinc-300 leading-none group-hover:text-orange-500 transition-colors">
+                                        <div className="flex justify-between items-end text-[13px] font-medium text-zinc-700 dark:text-zinc-300 leading-none group-hover:text-orange-500 transition-colors sensitive-data">
                                             <span className="truncate pr-2">{name}</span>
                                             <span className="font-normal tabular-nums text-zinc-900 dark:text-white shrink-0 group-hover:text-orange-500 transition-colors">
                                                 {amount.toLocaleString('sv-SE')} <span className="text-[10px] text-zinc-400 group-hover:text-orange-400 transition-colors ml-0.5">kr</span>
@@ -2197,7 +2197,7 @@ window.DashboardView = React.memo(({
                                                             </td>
 
                                                             {/* Kund */}
-                                                            <td className="px-3.5 py-3 text-zinc-800 dark:text-zinc-200 uppercase max-w-[170px] truncate">
+                                                            <td className="px-3.5 py-3 text-zinc-800 dark:text-zinc-200 uppercase max-w-[170px] truncate sensitive-data">
                                                                 {job.kundnamn || ''}
                                                             </td>
 
@@ -2250,7 +2250,7 @@ window.DashboardView = React.memo(({
                                                             <window.CompactVehicleCells job={job} />
 
                                                             {/* Pris */}
-                                                            <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                                                            <td className="px-3.5 py-3 text-right whitespace-nowrap sensitive-data">
                                                                 {price > 0 ? (
                                                                     paid > 0 && remaining > 0 ? (
                                                                         <div className="flex justify-end items-center gap-1.5 text-orange-500 dark:text-orange-400 font-medium text-[13px] relative group/tooltip cursor-help">
@@ -2410,7 +2410,7 @@ window.DashboardView = React.memo(({
                                                                         <div className="flex items-center gap-3.5">
                                                                             <window.CustomerAvatar job={job} />
                                                                             <div className="min-w-0">
-                                                                                <div className="text-[14px] font-bold text-zinc-900 dark:text-white leading-tight group-hover:text-orange-500 transition-colors truncate">
+                                                                                <div className="text-[14px] font-bold text-zinc-900 dark:text-white leading-tight group-hover:text-orange-500 transition-colors truncate sensitive-data">
                                                                                     {job.kundnamn}
                                                                                 </div>
                                                                             </div>
@@ -2489,7 +2489,7 @@ window.DashboardView = React.memo(({
                                                                     </td>
 
                                                                     {/* PRIS */}
-                                                                    <td className="px-3 py-3.5 align-middle text-right">
+                                                                    <td className="px-3 py-3.5 align-middle text-right sensitive-data">
                                                                         <div className="text-[14px] font-normal leading-none tabular-nums group-hover:text-zinc-900 dark:group-hover:text-white transition-colors flex flex-col items-end">
                                                                             {price === 0 ? (
                                                                                 <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest bg-zinc-100 dark:bg-white/5 px-2 py-1 rounded border border-zinc-200 dark:border-white/10 shadow-sm">Ej prissatt</span>
@@ -2725,7 +2725,7 @@ window.DashboardView = React.memo(({
                                 <h3 className="text-[10px] font-bold text-zinc-400 dark:text-zinc-400 uppercase tracking-widest mb-1 flex items-center gap-1.5">
                                     <window.Icon name="pie-chart" size={10} className="text-orange-500" /> Att Fakturera
                                 </h3>
-                                <div className="text-2xl font-normal tabular-nums text-zinc-800 dark:text-zinc-200 leading-none">
+                                <div className="text-2xl font-normal tabular-nums text-zinc-800 dark:text-zinc-200 leading-none sensitive-data">
                                     {invoiceStats.total.toLocaleString('sv-SE')} <span className="text-[12px] font-normal text-zinc-400 dark:text-zinc-500 ml-0.5">kr</span>
                                 </div>
                             </div>
@@ -2742,7 +2742,7 @@ window.DashboardView = React.memo(({
                                     const percentage = invoiceStats.total > 0 ? Math.round((amount / invoiceStats.total) * 100) : 0;
                                     return (
                                         <div key={idx} className="flex flex-col gap-1.5">
-                                            <div className="flex justify-between items-end text-[12px] font-medium text-zinc-700 dark:text-zinc-300 leading-none">
+                                            <div className="flex justify-between items-end text-[12px] font-medium text-zinc-700 dark:text-zinc-300 leading-none sensitive-data">
                                                 <span className="truncate pr-2">{name}</span>
                                                 <span className="font-normal tabular-nums text-zinc-900 dark:text-white shrink-0">
                                                     {amount.toLocaleString('sv-SE')} <span className="text-[10px] text-zinc-400 ml-0.5">kr</span>
