@@ -618,15 +618,20 @@ const App = () => {
         let jobVol = 0;
         jobUtgifter.forEach(u => {
             const desc = (u.namn || "").toLowerCase();
-            if (desc.includes('olja')) {
-                const antalVal = parseFloat(String(u.antal || "0").replace(',', '.'));
+            if (desc.includes('olja') || desc.includes('oljebyte')) {
+                const antalVal = parseFloat(String(u.antal ?? "").replace(',', '.'));
+                if (!Number.isNaN(antalVal) && antalVal > 0 && antalVal <= 30) {
+                    jobVol += antalVal;
+                    return;
+                }
                 const cleanName = (u.namn || "").replace(/\d+\s*kr\/l/gi, '');
-                const match = cleanName.match(/(\d+[.,]\d+|\d+)/);
-                let vol = match ? parseFloat(match[0].replace(',', '.')) : 0;
-                if (vol === 0 && antalVal > 0 && antalVal < 20) vol = antalVal;
-                const costVal = parseFloat(String(u.kostnad || "0").replace(',', '.'));
-                if (vol === 0 && costVal < 15) vol = costVal;
-                jobVol += vol;
+                const match = cleanName.match(/(\d+[.,]\d+|\d+)\s*(?:l|liter)\b/i);
+                if (match) {
+                    const parsed = parseFloat(match[1].replace(',', '.'));
+                    if (!Number.isNaN(parsed) && parsed > 0 && parsed <= 30) {
+                        jobVol += parsed;
+                    }
+                }
             }
         });
         return jobVol;
@@ -926,16 +931,16 @@ const App = () => {
                         </>
                     )}
 
-                    {(wasteOilVolume >= 24 || projectedWasteOil >= 28) && (
-                        <div className={`w-full shrink-0 z-[180] px-3 py-2.5 sm:px-6 border-b flex items-center justify-between gap-3 transition-colors ${
+                    {(wasteOilVolume >= 22 || projectedWasteOil >= 28) && (
+                        <div className={`w-full shrink-0 z-[180] px-3 py-2 sm:px-6 border-b flex items-center justify-between gap-3 transition-colors ${
                             wasteOilVolume >= 27 || projectedWasteOil > 30
                                 ? 'bg-red-600 text-white border-red-700'
                                 : 'bg-amber-500 text-zinc-950 border-amber-600'
                         }`}>
                             <div className="flex items-center gap-2.5 min-w-0">
-                                <window.Icon name="alert-triangle" size={16} className={`shrink-0 ${wasteOilVolume >= 27 || projectedWasteOil > 30 ? 'animate-pulse' : ''}`} />
-                                <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2 min-w-0">
-                                    <span className="text-[11px] sm:text-[12px] font-black uppercase tracking-wider truncate">
+                                <window.Icon name="alert-triangle" size={15} className={`shrink-0 ${wasteOilVolume >= 27 || projectedWasteOil > 30 ? 'animate-pulse' : ''}`} />
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 text-[11px] font-black uppercase tracking-wider leading-none">
+                                    <span className="truncate">
                                         {wasteOilVolume >= 27
                                             ? 'Spilloljeuppsamlare full — Töm nu'
                                             : projectedWasteOil > 30
@@ -944,7 +949,7 @@ const App = () => {
                                             ? `Bokade jobb tar nivån till ${projectedWasteOil.toFixed(1)} L`
                                             : 'Spilloljeuppsamlare snart full'}
                                     </span>
-                                    <span className={`text-[11px] font-mono font-bold shrink-0 ${wasteOilVolume >= 27 || projectedWasteOil > 30 ? 'text-red-100' : 'text-zinc-900/80'}`}>
+                                    <span className="font-mono font-black shrink-0">
                                         ({wasteOilVolume.toFixed(1)} / 30 L)
                                     </span>
                                 </div>
@@ -952,8 +957,8 @@ const App = () => {
                             <button
                                 type="button"
                                 onClick={handleQuickEmptyWasteOil}
-                                className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest shrink-0 transition-all active:scale-95 flex items-center gap-1.5 ${
-                                    wasteOilVolume >= 27
+                                className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider shrink-0 transition-all active:scale-95 flex items-center gap-1.5 ${
+                                    wasteOilVolume >= 27 || projectedWasteOil > 30
                                         ? 'bg-white text-red-600 hover:bg-red-50'
                                         : 'bg-zinc-950 text-white hover:bg-zinc-800'
                                 }`}
