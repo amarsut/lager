@@ -479,8 +479,8 @@ window.CalendarView = ({ allJobs = [], setEditingJob, setView }) => {
                                     </div>
                                     <div className="flex flex-col flex-1 p-2.5 border-l border-zinc-100 dark:border-white/5 w-[calc(100%-70px)] min-w-0">
                                         <div className="flex items-start justify-between gap-1 w-full">
-                                            <span className="text-[12px] font-semibold uppercase tracking-tight text-black dark:text-white truncate transition-colors leading-snug">{job.kundnamn}</span>
-                                            {price > 0 && <span className="text-[11px] font-medium tabular-nums text-black dark:text-white shrink-0 pl-1">{price.toLocaleString('sv-SE')} kr</span>}
+                                            <span className="text-[12px] font-semibold uppercase tracking-tight text-black dark:text-white truncate transition-colors leading-snug sensitive-data">{job.kundnamn}</span>
+                                            {price > 0 && <span className="text-[11px] font-medium tabular-nums text-black dark:text-white shrink-0 pl-1 sensitive-data">{price.toLocaleString('sv-SE')} kr</span>}
                                         </div>
                                         <div className="text-[10.5px] text-zinc-900 dark:text-zinc-100 truncate font-medium mt-1 flex items-center gap-1.5"><span className="truncate">{serviceLabel}</span></div>
                                         {descText !== '' && <div className="text-[10.5px] dark:text-zinc-400 truncate font-medium italic mt-1 w-full block">{descText}</div>}
@@ -765,7 +765,7 @@ window.CalendarView = ({ allJobs = [], setEditingJob, setView }) => {
                                                                 )}
                                                                 {allDayJobs.length > 0 && (
                                                                     <span className={`hidden xl:inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-md ${today ? 'bg-white/20 text-white' : 'text-zinc-700 dark:text-zinc-300'}`}>
-                                                                        {allDayJobs.length} st {dayRevenue > 0 ? `• ${(dayRevenue/1000).toFixed(1)}k` : ''}
+                                                                        {allDayJobs.length} st {dayRevenue > 0 && <span className="sensitive-data">• {(dayRevenue/1000).toFixed(1)}k</span>}
                                                                     </span>
                                                                 )}
                                                             </div>
@@ -798,7 +798,7 @@ window.CalendarView = ({ allJobs = [], setEditingJob, setView }) => {
                                                                     
                                                                     <div className="flex flex-col pl-1.5 w-full">
                                                                         <div className="flex items-start justify-between gap-1 w-full relative">
-                                                                            <span className="text-[12px] font-semibold uppercase tracking-tight text-black dark:text-white truncate group-hover:text-[#f97316] transition-colors leading-snug">
+                                                                            <span className="text-[12px] font-semibold uppercase tracking-tight text-black dark:text-white truncate group-hover:text-[#f97316] transition-colors leading-snug sensitive-data">
                                                                                 {job.kundnamn}
                                                                             </span>
                                                                             <div className="flex items-center shrink-0 h-4 relative overflow-hidden min-w-[35px] justify-end">
