@@ -654,7 +654,7 @@ const App = () => {
         let bookedTotal = 0;
         allJobs.forEach(job => {
             const isBooked = String(job.status || '').toUpperCase() === 'BOKAD';
-            if (!isBooked) return;
+            if (!isBooked || !String(job.datum || '').trim()) return;
             bookedTotal += extractJobOil(job);
         });
         return bookedTotal;
