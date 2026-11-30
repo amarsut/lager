@@ -202,6 +202,7 @@ const App = () => {
     const [allNotes, setAllNotes] = useState([]);
     const [isDark, setIsDark] = useState(() => localStorage.getItem('sys_theme') === 'dark');
     const [isNightLight, setIsNightLight] = useState(() => localStorage.getItem('sys_nightlight') === 'true');
+    const [isPrivacyMode, setIsPrivacyMode] = useState(() => localStorage.getItem('sys_privacy_mode') === 'true');
     const [enableJobLimit, setEnableJobLimit] = useState(() => localStorage.getItem('sys_job_limit') !== 'false');
 
     useEffect(() => {
@@ -234,6 +235,11 @@ const App = () => {
     useEffect(() => {
         localStorage.setItem('sys_nightlight', isNightLight);
     }, [isNightLight]);
+
+    useEffect(() => {
+        localStorage.setItem('sys_privacy_mode', isPrivacyMode);
+        document.documentElement.classList.toggle('privacy-mode', isPrivacyMode);
+    }, [isPrivacyMode]);
 
     // AUTOMATISK UTLOGGNING
     useEffect(() => {
@@ -404,6 +410,8 @@ const App = () => {
             
             .mobile-nav-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; flex: 1; height: 100%; transition: all 0.2s; border: none; background: transparent; }
             .mobile-nav-label { font-size: 8px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; transition: color 0.3s; }
+            .privacy-mode .sensitive-data { filter: blur(6px); user-select: none; transition: filter 0.2s ease; }
+            .privacy-mode .sensitive-data:hover { filter: blur(0); }
         `;
     }, [isDark]);
 
@@ -527,7 +535,7 @@ const App = () => {
             window.lucide.createIcons();
             setTimeout(() => window.lucide.createIcons(), 100);
         }
-    }, [view, allJobs, sidebarOpen, activeFilter, isDark, isSpotlightOpen, allNotes, appReady, isNightLight]);
+    }, [view, allJobs, sidebarOpen, activeFilter, isDark, isSpotlightOpen, allNotes, appReady, isNightLight, isPrivacyMode]);
 
     useEffect(() => {
         // Enklare och mycket mer stabil inloggningshanterare
@@ -860,8 +868,11 @@ const App = () => {
                         {/* BOTTENSEKTION - Nu en del av scrollen */}
                         <div className="mt-auto border-t border-white/5 bg-black/20 transition-colors duration-300 shrink-0">
 
-                            {/* Verktygsrad: Nattljus, Tema & Inställningar */}
+                            {/* Verktygsrad: Sekretess, Nattljus, Tema & Inställningar */}
                             <div className={`flex items-center ${sidebarOpen ? 'justify-around px-4' : 'justify-center flex-col'} py-3 border-b border-white/5 gap-2`}>
+                                <button onClick={() => { triggerHaptic(); setIsPrivacyMode(!isPrivacyMode); }} className={`p-2 rounded-xl transition-all ${isPrivacyMode ? 'bg-orange-500/10 text-orange-500' : 'text-zinc-500 hover:text-white hover:bg-white/5'}`} title="Sekretessläge">
+                                    <window.Icon name={isPrivacyMode ? "eye-off" : "shield"} size={18} />
+                                </button>
                                 {!isDark && (
                                     <button onClick={() => { triggerHaptic(); setIsNightLight(!isNightLight); }} className={`p-2 rounded-xl transition-all ${isNightLight ? 'bg-orange-500/10 text-orange-500' : 'text-zinc-500 hover:text-white hover:bg-white/5'}`} title="Nattljus">
                                         <window.Icon name="eye" size={18} />
