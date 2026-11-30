@@ -7,7 +7,7 @@ const SafeIcon = React.memo(({ name, size = 16, className = "" }) => (
 ));
 
 const SettingToggle = ({ label, description, icon, active, onChange, danger = false }) => (
-    <div 
+    <div
         onClick={() => onChange(!active)}
         className="flex items-center justify-between p-4 sm:p-5 bg-white dark:bg-[#182032] border border-zinc-200 dark:border-white/5 rounded-2xl cursor-pointer hover:shadow-md transition-all group"
     >
@@ -26,12 +26,16 @@ const SettingToggle = ({ label, description, icon, active, onChange, danger = fa
     </div>
 );
 
-window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isDark, setIsDark, isNightLight, setIsNightLight, wasteOilVolume = 0, onSetManualWasteOil }) => {
-    
+window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isDark, setIsDark, isNightLight, setIsNightLight, wasteOilVolume = 0, upcomingBookedOil = 0, wasteOilHistory = [], onSetManualWasteOil, onEmptyWasteOil }) => {
+
     const [isCompact, setIsCompact] = React.useState(() => localStorage.getItem('autogrid_table_density') === 'compact');
     const [cacheCleared, setCacheCleared] = React.useState(false);
     const [manualWasteOil, setManualWasteOil] = React.useState('');
     const [wasteSaved, setWasteSaved] = React.useState(false);
+
+    const wastePercentage = Math.min(100, Math.max(0, (wasteOilVolume / 30) * 100));
+    const isWasteCritical = wasteOilVolume >= 27;
+    const isWasteWarning = wasteOilVolume >= 22;
 
     const handleSaveWasteOil = () => {
         if (manualWasteOil === '' || !onSetManualWasteOil) return;
@@ -48,7 +52,7 @@ window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isD
     };
 
     const clearLocalVehicleCache = () => {
-        if(confirm("Vill du rensa den lokala cachen för fordonsdata? Appen kommer att hämta ny data från databasen nästa gång bilarna visas.")){
+        if (confirm("Vill du rensa den lokala cachen för fordonsdata? Appen kommer att hämta ny data från databasen nästa gång bilarna visas.")) {
             localStorage.removeItem('os_vehicle_cache');
             setCacheCleared(true);
             setTimeout(() => setCacheCleared(false), 3000);
@@ -82,18 +86,18 @@ window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isD
 
             {/* Begränsar bredden på själva korten så de inte blir för utdragna */}
             <div className="px-4 lg:px-0 space-y-8 max-w-3xl">
-                
+
                 <div className="space-y-3">
                     <h3 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500 flex items-center gap-2">
                         <SafeIcon name="database" size={14} /> Databas & Prestanda
                     </h3>
                     <div className="flex flex-col gap-3">
-                        <SettingToggle 
-                            label="Prestandaspärr (150 senaste uppdragen)" 
-                            description="Hämtar endast de 150 senast skapade uppdragen för snabbare laddtider. Slå av tillfälligt för att söka i hela arkivet." 
-                            icon="zap" 
-                            active={enableJobLimit} 
-                            onChange={setEnableJobLimit} 
+                        <SettingToggle
+                            label="Prestandaspärr (150 senaste uppdragen)"
+                            description="Hämtar endast de 150 senast skapade uppdragen för snabbare laddtider. Slå av tillfälligt för att söka i hela arkivet."
+                            icon="zap"
+                            active={enableJobLimit}
+                            onChange={setEnableJobLimit}
                         />
                         <div className="flex items-center justify-between p-4 sm:p-5 bg-white dark:bg-[#182032] border border-zinc-200 dark:border-white/5 rounded-2xl">
                             <div className="flex items-center gap-4 pr-4">
@@ -105,47 +109,102 @@ window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isD
                                     <span className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">Rensar sparade specifikationer på din enhet och tvingar fram ny hämtning.</span>
                                 </div>
                             </div>
-                            <button 
+                            <button
                                 onClick={clearLocalVehicleCache}
                                 className={`px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all shadow-sm flex items-center gap-1.5 active:scale-95 shrink-0 ${cacheCleared ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20' : 'bg-white dark:bg-[#25324d] text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:border-orange-500 hover:text-orange-500'}`}
                             >
-                                <SafeIcon name={cacheCleared ? "check" : "trash-2"} size={14} /> 
+                                <SafeIcon name={cacheCleared ? "check" : "trash-2"} size={14} />
                                 {cacheCleared ? "Rensad" : "Rensa Cache"}
                             </button>
                         </div>
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 bg-white dark:bg-[#182032] border border-zinc-200 dark:border-white/5 rounded-2xl">
-                            <div className="flex items-center gap-4">
-                                <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
-                                    <SafeIcon name="droplet" size={18} />
+                        <div className="flex flex-col gap-4 p-4 sm:p-5 bg-white dark:bg-[#182032] border border-zinc-200 dark:border-white/5 rounded-2xl">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-center gap-4">
+                                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isWasteCritical ? 'bg-red-50 dark:bg-red-500/10 text-red-500' : isWasteWarning ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-500' : 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-500'}`}>
+                                        <SafeIcon name="droplet" size={18} />
+                                    </div>
+                                    <div className="flex flex-col">
+                                        <span className="text-[13px] font-bold text-zinc-900 dark:text-white leading-tight mb-0.5">
+                                            Spilloljeuppsamlare — Live-status
+                                        </span>
+                                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                                            {upcomingBookedOil > 0 ? `+${upcomingBookedOil.toFixed(1)} L i bokade jobb • ` : ''}Banner visas vid ≥ 22 L eller prognos ≥ 28 L
+                                        </span>
+                                    </div>
                                 </div>
-                                <div className="flex flex-col">
-                                    <span className="text-[13px] font-bold text-zinc-900 dark:text-white leading-tight mb-0.5">
-                                        Spilloljeuppsamlare ({wasteOilVolume.toFixed(1)} / 30 L)
+                                <div className="flex items-center justify-between sm:justify-end gap-3">
+                                    <span className="text-[13px] font-mono font-black text-zinc-900 dark:text-white">
+                                        {wasteOilVolume.toFixed(1)} <span className="text-zinc-400 font-normal">/ 30 L</span>
                                     </span>
-                                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
-                                        Justera aktuell nivå manuellt i liter vid kalibrering eller test.
-                                    </span>
+                                    {onEmptyWasteOil && (
+                                        <button
+                                            type="button"
+                                            onClick={onEmptyWasteOil}
+                                            className="px-3 py-2 rounded-xl bg-zinc-50 dark:bg-[#25324d] border border-zinc-200 dark:border-white/10 hover:border-orange-500 text-zinc-700 dark:text-zinc-200 hover:text-orange-500 text-[10px] font-bold uppercase tracking-widest transition-all flex items-center gap-1.5 active:scale-95"
+                                        >
+                                            <SafeIcon name="rotate-ccw" size={12} />
+                                            Töm
+                                        </button>
+                                    )}
                                 </div>
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                                <input
-                                    type="number"
-                                    step="0.5"
-                                    min="0"
-                                    placeholder={wasteOilVolume.toFixed(1)}
-                                    value={manualWasteOil}
-                                    onChange={(e) => setManualWasteOil(e.target.value)}
-                                    className="w-20 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 text-[12px] font-mono font-bold text-zinc-900 dark:text-white text-right outline-none focus:border-orange-500"
+
+                            <div className="h-2 w-full bg-zinc-100 dark:bg-black/40 rounded-full overflow-hidden">
+                                <div
+                                    className={`h-full transition-all duration-500 rounded-full ${isWasteCritical ? 'bg-red-500' : isWasteWarning ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                                    style={{ width: `${wastePercentage}%` }}
                                 />
-                                <button
-                                    type="button"
-                                    onClick={handleSaveWasteOil}
-                                    className={`px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all shadow-sm flex items-center gap-1.5 active:scale-95 ${wasteSaved ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20' : 'bg-orange-500 hover:bg-orange-600 text-white'}`}
-                                >
-                                    <SafeIcon name={wasteSaved ? "check" : "save"} size={14} />
-                                    {wasteSaved ? "Sparad" : "Spara"}
-                                </button>
                             </div>
+
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-zinc-100 dark:border-white/5">
+                                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                    Sätt manuell nivå i liter (nollställer räknarens startpunkt och sätter exakt volym):
+                                </span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <input
+                                        type="number"
+                                        step="0.5"
+                                        min="0"
+                                        placeholder={wasteOilVolume.toFixed(1)}
+                                        value={manualWasteOil}
+                                        onChange={(e) => setManualWasteOil(e.target.value)}
+                                        className="w-20 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 text-[12px] font-mono font-bold text-zinc-900 dark:text-white text-right outline-none focus:border-orange-500"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleSaveWasteOil}
+                                        className={`px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all shadow-sm flex items-center gap-1.5 active:scale-95 ${wasteSaved ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20' : 'bg-orange-500 hover:bg-orange-600 text-white'}`}
+                                    >
+                                        <SafeIcon name={wasteSaved ? "check" : "save"} size={14} />
+                                        {wasteSaved ? "Sparad" : "Spara"}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {wasteOilHistory.length > 0 && (
+                                <div className="p-4 sm:p-5 bg-white dark:bg-[#182032] border border-zinc-200 dark:border-white/5 rounded-2xl space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[11px] font-bold uppercase tracking-widest text-zinc-500 flex items-center gap-1.5">
+                                            <SafeIcon name="history" size={13} /> Tömningshistorik
+                                        </span>
+                                        <span className="text-[11px] font-mono font-bold text-zinc-700 dark:text-zinc-300">
+                                            Totalt: {wasteOilHistory.reduce((sum, item) => sum + (parseFloat(item.volume) || 0), 0).toFixed(1)} L
+                                        </span>
+                                    </div>
+                                    <div className="divide-y divide-zinc-100 dark:divide-white/5">
+                                        {wasteOilHistory.slice(0, 8).map((item, idx) => (
+                                            <div key={item.id || idx} className="py-2 flex items-center justify-between text-[12px]">
+                                                <span className="font-mono text-zinc-600 dark:text-zinc-400">
+                                                    {String(item.date || '').replace('T', ' ')}
+                                                </span>
+                                                <span className="font-mono font-bold text-zinc-900 dark:text-white">
+                                                    {Number(item.volume || 0).toFixed(1)} L
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -155,28 +214,28 @@ window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isD
                         <SafeIcon name="monitor" size={14} /> Utseende & Gränssnitt
                     </h3>
                     <div className="flex flex-col gap-3">
-                        <SettingToggle 
-                            label="Mörkt Läge (Dark Mode)" 
-                            description="Växla mellan ljust och mörkt gränssnitt." 
-                            icon="moon" 
-                            active={isDark} 
-                            onChange={setIsDark} 
+                        <SettingToggle
+                            label="Mörkt Läge (Dark Mode)"
+                            description="Växla mellan ljust och mörkt gränssnitt."
+                            icon="moon"
+                            active={isDark}
+                            onChange={setIsDark}
                         />
                         {!isDark && (
-                            <SettingToggle 
-                                label="Nattljus (Varmare färger)" 
-                                description="Aktiverar ett skärmfilter med varmare toner för att skona ögonen." 
-                                icon="sun" 
-                                active={isNightLight} 
-                                onChange={setIsNightLight} 
+                            <SettingToggle
+                                label="Nattljus (Varmare färger)"
+                                description="Aktiverar ett skärmfilter med varmare toner för att skona ögonen."
+                                icon="sun"
+                                active={isNightLight}
+                                onChange={setIsNightLight}
                             />
                         )}
-                        <SettingToggle 
-                            label="Kompakt Tabellvy (Dashboard)" 
-                            description="Fäller ihop rader och komprimerar Dashboarden som standard." 
-                            icon="align-justify" 
-                            active={isCompact} 
-                            onChange={handleCompactToggle} 
+                        <SettingToggle
+                            label="Kompakt Tabellvy (Dashboard)"
+                            description="Fäller ihop rader och komprimerar Dashboarden som standard."
+                            icon="align-justify"
+                            active={isCompact}
+                            onChange={handleCompactToggle}
                         />
                     </div>
                 </div>
@@ -195,7 +254,7 @@ window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isD
                                 <span className="text-[11px] text-zinc-500 font-mono tracking-tighter">{user?.email}</span>
                             </div>
                         </div>
-                        <button 
+                        <button
                             onClick={() => window.firebase.auth().signOut()}
                             className="px-4 py-2 bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400 border border-red-200 dark:border-red-500/20 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all shadow-sm flex items-center gap-1.5 active:scale-95"
                         >
