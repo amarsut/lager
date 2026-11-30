@@ -854,7 +854,7 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
 
 // --- 4. HUVUDVY ---
 const dashboardPropsAreEqual = (prev, next) => {
-    return prev.filteredJobs === next.filteredJobs && prev.activeFilter === next.activeFilter && prev.globalSearch === next.globalSearch && prev.statusCounts === next.statusCounts;
+    return prev.filteredJobs === next.filteredJobs && prev.activeFilter === next.activeFilter && prev.globalSearch === next.globalSearch && prev.statusCounts === next.statusCounts && prev.isPrivacyMode === next.isPrivacyMode;
 };
 
 // FIX: Bättre regex för svenska regnr i texttolken
@@ -1357,7 +1357,8 @@ window.DashboardView = React.memo(({
     allJobs,
     filteredJobs, setEditingJob, setView,
     activeFilter, setActiveFilter, statusCounts,
-    globalSearch, setGlobalSearch
+    globalSearch, setGlobalSearch,
+    isPrivacyMode, setIsPrivacyMode
 }) => {
     const [historyTarget, setHistoryTarget] = React.useState(null);
     const [visibleCount, setVisibleCount] = React.useState(20);
@@ -2668,6 +2669,15 @@ window.DashboardView = React.memo(({
                         </div>
 
                         <div className="flex items-center gap-2">
+                            {setIsPrivacyMode && (
+                                <button
+                                    onClick={() => setIsPrivacyMode(!isPrivacyMode)}
+                                    className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all border active:scale-90 ${isPrivacyMode ? 'bg-orange-500 text-white border-orange-500 shadow-md' : 'bg-zinc-100 dark:bg-black/20 text-zinc-500 dark:text-zinc-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10 dark:hover:text-white border-transparent dark:border-white/10'}`}
+                                    title="Sekretessläge"
+                                >
+                                    <window.Icon name={isPrivacyMode ? "eye-off" : "shield"} size={18} />
+                                </button>
+                            )}
                             <button 
                                 onClick={() => setShowMobileWidgets(!showMobileWidgets)} 
                                 className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all border ${showMobileWidgets ? 'bg-orange-500 text-white border-orange-500 shadow-md' : 'bg-zinc-100 dark:bg-black/20 text-zinc-500 dark:text-zinc-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10 dark:hover:text-white border-transparent dark:border-white/10'}`}
