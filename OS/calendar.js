@@ -816,7 +816,7 @@ window.CalendarView = ({ allJobs = [], setEditingJob, setView }) => {
                                                                                 </div>
                                                                                 <div className={`flex items-center gap-1 transition-opacity duration-200 ${!isKlar ? 'group-hover:opacity-0' : ''}`}>
                                                                                     {price > 0 && (
-                                                                                        <span className="text-[11px] font-medium tabular-nums text-black dark:text-white group-hover:hidden">
+                                                                                        <span className="text-[11px] font-medium tabular-nums text-black dark:text-white group-hover:hidden sensitive-data">
                                                                                             {price.toLocaleString('sv-SE')} kr
                                                                                         </span>
                                                                                     )}
@@ -942,14 +942,8 @@ window.CalendarView = ({ allJobs = [], setEditingJob, setView }) => {
 
                                                             <div className="flex flex-col pl-1.5 w-full">
                                                                 <div className="flex items-start justify-between gap-1 w-full">
-                                                                    <span className="text-[12px] font-semibold uppercase tracking-tight text-black dark:text-white truncate group-hover:text-[#f97316] transition-colors leading-snug">
-                                                                        {job.kundnamn}
-                                                                    </span>
-                                                                    {price > 0 && (
-                                                                        <span className="text-[11px] font-medium tabular-nums text-black dark:text-white shrink-0">
-                                                                            {price.toLocaleString('sv-SE')} kr
-                                                                        </span>
-                                                                    )}
+                                                                    <span className="text-[12px] font-semibold uppercase tracking-tight text-black dark:text-white truncate transition-colors leading-snug sensitive-data">{job.kundnamn}</span>
+                                                                    {price > 0 && <span className="text-[11px] font-medium tabular-nums text-black dark:text-white shrink-0 pl-1 sensitive-data">{price.toLocaleString('sv-SE')} kr</span>}
                                                                 </div>
 
                                                                 <div className="text-[10.5px] text-zinc-900 dark:text-zinc-100 truncate font-medium mt-1 flex items-center gap-1.5">
