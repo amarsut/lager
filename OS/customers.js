@@ -765,7 +765,7 @@ window.CustomersView = ({ allJobs, setView, setEditingJob, viewParams }) => {
                                                         {initials}
                                                     </div>
                                                     <div className="flex flex-col min-w-0 gap-1 flex-1">
-                                                        <span className="text-[13px] lg:text-[14px] font-black text-zinc-900 dark:text-white truncate group-hover:text-orange-500 transition-colors">
+                                                        <span className="text-[13px] lg:text-[14px] font-black text-zinc-900 dark:text-white truncate group-hover:text-orange-500 transition-colors sensitive-data">
                                                             {customer.name}
                                                         </span>
                                                         <div className="flex items-center">
@@ -788,7 +788,7 @@ window.CustomersView = ({ allJobs, setView, setEditingJob, viewParams }) => {
 
                                                 <div className="hidden lg:flex flex-col justify-center items-end">
                                                     <div className="flex items-baseline gap-1.5">
-                                                        <span className="text-[20px] font-light tracking-tighter text-zinc-900 dark:text-white group-hover:scale-105 transition-transform origin-right">
+                                                        <span className="text-[20px] font-light tracking-tighter text-zinc-900 dark:text-white group-hover:scale-105 transition-transform origin-right sensitive-data">
                                                             {customer.totalSpent.toLocaleString('sv-SE')}
                                                         </span>
                                                         <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">kr</span>
