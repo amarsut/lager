@@ -213,6 +213,13 @@ const App = () => {
     const [isOnline, setIsOnline] = useState(navigator.onLine);
     const [wasteResetDate, setWasteResetDate] = useState(() => localStorage.getItem('sys_waste_oil_reset') || '2025-11-22');
     const [wasteOilOffset, setWasteOilOffset] = useState(() => parseFloat(localStorage.getItem('sys_waste_oil_offset')) || 0);
+    const [wasteOilHistory, setWasteOilHistory] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem('sys_waste_oil_history') || '[]');
+        } catch (e) {
+            return [];
+        }
+    });
     const [isSpotlightOpen, setIsSpotlightOpen] = useState(false);
     const [globalVehicle, setGlobalVehicle] = useState(null);
 
@@ -589,15 +596,18 @@ const App = () => {
             if (doc.exists) {
                 const d = doc.data();
                 const localReset = localStorage.getItem('sys_waste_oil_reset');
-                const localOffset = localStorage.getItem('sys_waste_oil_offset');
                 if (d.wasteOilResetDate && (!localReset || d.wasteOilResetDate >= localReset)) {
                     setWasteResetDate(d.wasteOilResetDate);
                     localStorage.setItem('sys_waste_oil_reset', d.wasteOilResetDate);
                 }
-                if (d.wasteOilOffset !== undefined && localOffset === null) {
+                if (d.wasteOilOffset !== undefined) {
                     const parsedOffset = parseFloat(d.wasteOilOffset) || 0;
                     setWasteOilOffset(parsedOffset);
                     localStorage.setItem('sys_waste_oil_offset', String(parsedOffset));
+                }
+                if (Array.isArray(d.wasteOilHistory)) {
+                    setWasteOilHistory(d.wasteOilHistory);
+                    localStorage.setItem('sys_waste_oil_history', JSON.stringify(d.wasteOilHistory));
                 }
             }
         });
@@ -651,16 +661,30 @@ const App = () => {
         if (!confirm("Markera oljeuppsamlaren som tömd?")) return;
         const now = new Date();
         const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        const entry = {
+            id: `${Date.now()}`,
+            date: localIso,
+            volume: Number(wasteOilVolume.toFixed(1))
+        };
+        const updatedHistory = [entry, ...wasteOilHistory].slice(0, 50);
+
         localStorage.setItem('sys_waste_oil_reset', localIso);
         localStorage.setItem('sys_waste_oil_offset', '0');
+        localStorage.setItem('sys_waste_oil_history', JSON.stringify(updatedHistory));
         setWasteResetDate(localIso);
         setWasteOilOffset(0);
+        setWasteOilHistory(updatedHistory);
+
         try {
-            await db.collection('settings').doc('inventory').set({ wasteOilResetDate: localIso, wasteOilOffset: 0 }, { merge: true });
+            await db.collection('settings').doc('inventory').set({
+                wasteOilResetDate: localIso,
+                wasteOilOffset: 0,
+                wasteOilHistory: updatedHistory
+            }, { merge: true });
         } catch (err) {
             console.error("Firebase wasteOil error:", err);
         }
-    }, []);
+    }, [wasteOilVolume, wasteOilHistory]);
 
     const handleSetManualWasteOil = useCallback(async (liters) => {
         const val = Math.max(0, parseFloat(String(liters).replace(',', '.')) || 0);
@@ -957,7 +981,7 @@ const App = () => {
                         {view === 'GAMES' && window.GamesView && <window.GamesView />}
 
                         {/* NYA VYER (Visar platshållare om komponenten inte skapats ännu) */}
-                        {view === 'SETTINGS' && (window.SettingsView ? <window.SettingsView user={user} enableJobLimit={enableJobLimit} setEnableJobLimit={setEnableJobLimit} isDark={isDark} setIsDark={setIsDark} isNightLight={isNightLight} setIsNightLight={setIsNightLight} wasteOilVolume={wasteOilVolume} onSetManualWasteOil={handleSetManualWasteOil} /> : <div className="p-8 text-zinc-500 font-bold uppercase tracking-widest text-center mt-20">Laddar Inställningar...</div>)}
+                        {view === 'SETTINGS' && (window.SettingsView ? <window.SettingsView user={user} enableJobLimit={enableJobLimit} setEnableJobLimit={setEnableJobLimit} isDark={isDark} setIsDark={setIsDark} isNightLight={isNightLight} setIsNightLight={setIsNightLight} wasteOilVolume={wasteOilVolume} upcomingBookedOil={upcomingBookedOil} wasteOilHistory={wasteOilHistory} onSetManualWasteOil={handleSetManualWasteOil} onEmptyWasteOil={handleQuickEmptyWasteOil} /> : <div className="p-8 text-zinc-500 font-bold uppercase tracking-widest text-center mt-20">Laddar Inställningar...</div>)}
                     </div>
 
                     {/* Mobila Bottenmenyn (Klassisk men renare, utan text) */}
