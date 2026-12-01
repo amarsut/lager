@@ -297,31 +297,28 @@ const App = () => {
                     }, { merge: true });
                 }
 
-                unsubscribeOnMessage = messaging.onMessage(async (payload) => {
-                    if (Notification.permission === 'granted') {
-                        const title = payload.notification?.title || payload.data?.title || 'AutoGrid';
-                        const body = payload.notification?.body || payload.data?.body || '';
-                        await reg.showNotification(title, {
-                            body,
-                            icon: './icons/192x192.png',
-                            tag: 'autogrid-chat',
-                            renotify: true
-                        });
-                    }
+                unsubscribeOnMessage = messaging.onMessage((payload) => {
+                    console.log('Förgrundsmeddelande mottaget:', payload);
                 });
             } catch (err) {
                 console.warn('Push-registrering misslyckades:', err);
             }
         };
 
-        setupPush();
+        let isMounted = true;
+        setupPush().then(() => {
+            if (!isMounted && typeof unsubscribeOnMessage === 'function') {
+                unsubscribeOnMessage();
+            }
+        });
 
         return () => {
+            isMounted = false;
             if (typeof unsubscribeOnMessage === 'function') {
                 unsubscribeOnMessage();
             }
         };
-    }, [user]);
+    }, [user?.uid]);
 
     // DEN GLOBALA HJÄRNAN FÖR FORDONSDATA
     useEffect(() => {
