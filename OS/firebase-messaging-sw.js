@@ -42,3 +42,7 @@ self.addEventListener('push', (event) => {
         })
     );
 });
+
+self.addEventListener('install', () => {
+    self.skipWaiting();
+});
