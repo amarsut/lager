@@ -13,9 +13,14 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-    const title = payload.notification?.title || payload.data?.title || 'AutoGrid';
+    const title = payload.notification?.title || payload.data?.title || 'AutoGrid Chatt';
     const body = payload.notification?.body || payload.data?.body || 'Nytt meddelande';
-    return self.registration.showNotification(title, { body });
+    self.registration.showNotification(title, {
+        body,
+        icon: '/icons/192x192.png',
+        silent: false,
+        vibrate: [200, 100, 200]
+    });
 });
 
 self.addEventListener('push', (event) => {
