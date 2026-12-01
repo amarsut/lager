@@ -19,4 +19,4 @@ messaging.onBackgroundMessage((payload) => {
         body,
         icon: '/icons/icon-192.png'
     });
-});
+}); 
