@@ -22,3 +22,23 @@ messaging.onBackgroundMessage((payload) => {
         vibrate: [200, 100, 200]
     });
 });
+
+self.addEventListener('push', (event) => {
+    if (!event.data) return;
+    let data = {};
+    try {
+        data = event.data.json();
+    } catch (e) {
+        data = { body: event.data.text() };
+    }
+    const title = data.notification?.title || data.data?.title || data.title || 'AutoGrid Chatt';
+    const body = data.notification?.body || data.data?.body || data.body || 'Nytt meddelande';
+    event.waitUntil(
+        self.registration.showNotification(title, {
+            body,
+            icon: '/icons/192x192.png',
+            silent: false,
+            vibrate: [200, 100, 200]
+        })
+    );
+});
