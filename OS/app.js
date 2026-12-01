@@ -269,6 +269,58 @@ const App = () => {
         window.openVehicleProfile = (regnr, highlightId = null) => setGlobalVehicle({ regnr, highlightId });
     }, []);
 
+    useEffect(() => {
+        if (!user || !('Notification' in window) || !('serviceWorker' in navigator) || !firebase.messaging) return;
+
+        let unsubscribeOnMessage = null;
+
+        const setupPush = async () => {
+            try {
+                const permission = await Notification.requestPermission();
+                if (permission !== 'granted') return;
+
+                const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+                await navigator.serviceWorker.ready;
+
+                const messaging = firebase.messaging();
+                const token = await messaging.getToken({
+                    vapidKey: 'BNEvMS4mD4UQOPh87eCe-6GV8_gkHTmsNEIe2WHscU3kwdFmt9bc-j5ZLNNp4u9-4OEHsW3C_ik28m9P5YKGoKo',
+                    serviceWorkerRegistration: reg
+                });
+
+                if (token) {
+                    await db.collection('fcmTokens').doc(token).set({
+                        token,
+                        uid: user.uid || 'operator',
+                        email: user.email || '',
+                        updatedAt: new Date().toISOString()
+                    }, { merge: true });
+                }
+
+                unsubscribeOnMessage = messaging.onMessage((payload) => {
+                    if (Notification.permission === 'granted') {
+                        const title = payload.notification?.title || payload.data?.title || 'AutoGrid';
+                        const body = payload.notification?.body || payload.data?.body || '';
+                        new Notification(title, {
+                            body,
+                            icon: '/icons/icon-192.png'
+                        });
+                    }
+                });
+            } catch (err) {
+                console.warn('Push-registrering misslyckades:', err);
+            }
+        };
+
+        setupPush();
+
+        return () => {
+            if (typeof unsubscribeOnMessage === 'function') {
+                unsubscribeOnMessage();
+            }
+        };
+    }, [user]);
+
     // DEN GLOBALA HJÄRNAN FÖR FORDONSDATA
     useEffect(() => {
         const handleGlobalData = (event) => {
