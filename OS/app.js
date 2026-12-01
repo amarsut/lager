@@ -1095,155 +1095,414 @@ const App = () => {
 
 // --- 4. DYNAMISK INLOGGNINGSSKÄRM ---
 const LoginScreen = memo(() => {
-    const [email, setEmail] = useState('');
+    const [email, setEmail] = useState(() => localStorage.getItem('ag_last_email') || '');
+    const [useSavedAccount, setUseSavedAccount] = useState(() => Boolean(localStorage.getItem('ag_last_email')));
     const [password, setPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
+    const [shake, setShake] = useState(false);
+    const [resetSent, setResetSent] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
+    const [capsLockOn, setCapsLockOn] = useState(false);
     const emailRef = useRef(null);
+    const passwordRef = useRef(null);
+
+    const profileInfo = useMemo(() => {
+        const localPart = (email || '').split('@')[0] || '';
+        const parts = localPart.split(/[._-]+/).filter(Boolean);
+        const name = parts.length > 0
+            ? parts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ')
+            : 'Operatör';
+        const initials = parts.length >= 2
+            ? (parts[0][0] + parts[1][0]).toUpperCase()
+            : (localPart.slice(0, 2) || 'AG').toUpperCase();
+        return { name, initials };
+    }, [email]);
 
     useEffect(() => {
-        if (emailRef.current) {
-            emailRef.current.focus();
+        if (window.innerWidth >= 768) {
+            if (email && passwordRef.current) passwordRef.current.focus();
+            else if (emailRef.current) emailRef.current.focus();
         }
     }, []);
 
     useEffect(() => {
         if (window.lucide) window.lucide.createIcons();
-    }, [showPassword, error]);
+    }, [showPassword, error, resetSent, capsLockOn, email, useSavedAccount]);
+
+    const triggerShake = () => {
+        setShake(false);
+        requestAnimationFrame(() => setShake(true));
+        setTimeout(() => setShake(false), 450);
+    };
+
+    const handlePasswordKeyEvent = (e) => {
+        if (e.getModifierState) {
+            setCapsLockOn(e.getModifierState('CapsLock'));
+        }
+    };
+
+    const handleResetPassword = async () => {
+        if (!email.trim()) {
+            setError('Ange din e-postadress först.');
+            triggerShake();
+            if (emailRef.current) emailRef.current.focus();
+            return;
+        }
+        setError('');
+        try {
+            await auth.sendPasswordResetEmail(email.trim());
+            setResetSent(true);
+        } catch (err) {
+            setError('Kunde inte skicka återställningslänk.');
+            triggerShake();
+        }
+    };
 
     const handleLogin = async (e) => {
         e.preventDefault();
         setIsLoading(true);
         setError('');
+        setResetSent(false);
         try {
-            await auth.signInWithEmailAndPassword(email, password);
+            await auth.signInWithEmailAndPassword(email.trim(), password);
+            localStorage.setItem('ag_last_email', email.trim());
         } catch (err) {
-            setError('Åtkomst nekad. Kontrollera dina uppgifter.');
+            setError('Fel e-postadress eller lösenord.');
             setIsLoading(false);
-            if (emailRef.current) emailRef.current.focus();
+            triggerShake();
+            if (passwordRef.current) passwordRef.current.focus();
         }
     };
 
     return (
-        <div className="fixed inset-0 bg-[#09090b] flex items-center justify-center z-[300] overflow-hidden selection:bg-orange-500 selection:text-black font-sans animate-in fade-in duration-700 transition-colors duration-300">
-
-            {/* Fix för Chrome Autofill så det matchar den nya mörka input-bakgrunden */}
+        <div className="fixed inset-0 bg-[#07090d] text-white flex flex-col lg:flex-row z-[300] overflow-y-auto selection:bg-orange-500 selection:text-black font-sans animate-in fade-in duration-500">
             <style dangerouslySetInnerHTML={{__html: `
                 input:-webkit-autofill,
                 input:-webkit-autofill:hover, 
                 input:-webkit-autofill:focus, 
                 input:-webkit-autofill:active {
-                    -webkit-box-shadow: 0 0 0 30px #18181b inset !important;
-                    -webkit-text-fill-color: white !important;
+                    -webkit-box-shadow: 0 0 0 40px #141821 inset !important;
+                    -webkit-text-fill-color: #ffffff !important;
+                    caret-color: #f97316 !important;
                     transition: background-color 5000s ease-in-out 0s;
+                }
+                .ag-dot-grid {
+                    background-image: radial-gradient(rgba(255,255,255,0.065) 1px, transparent 1px);
+                    background-size: 24px 24px;
+                }
+                @keyframes agShake {
+                    0%, 100% { transform: translateX(0); }
+                    20% { transform: translateX(-6px); }
+                    40% { transform: translateX(6px); }
+                    60% { transform: translateX(-4px); }
+                    80% { transform: translateX(4px); }
+                }
+                .ag-shake {
+                    animation: agShake 0.4s cubic-bezier(.36,.07,.19,.97) both;
                 }
             `}} />
 
-            {/* Mjuk, centrerad glow bakom kortet */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[120%] aspect-square sm:w-[450px] sm:h-[450px] bg-orange-500/10 rounded-full blur-[100px] pointer-events-none"></div>
+            {/* VÄNSTER SHOWCASE-YTA (DESKTOP) */}
+            <section className="hidden lg:flex lg:w-[58%] xl:w-[60%] relative flex-col justify-between p-12 xl:p-14 bg-[#07090d] border-r border-white/[0.06] overflow-hidden">
+                <div className="absolute inset-0 ag-dot-grid opacity-55 [mask-image:radial-gradient(ellipse_68%_65%_at_50%_50%,#000_25%,transparent_100%)] pointer-events-none"></div>
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[580px] h-[580px] bg-orange-500/[0.08] rounded-full blur-[145px] pointer-events-none"></div>
 
-            {/* Inloggningskortet - Solid matt mörkgrå */}
-            <div className="relative w-full max-w-[360px] mx-5 sm:mx-0 bg-[#121214] shadow-[0_20px_60px_rgba(0,0,0,0.6)] rounded-[32px] z-10 overflow-hidden">
+                {/* Topp-logotyp */}
+                <div className="relative z-10 flex items-center gap-4">
+                    <div className="w-13 h-13 p-2.5 rounded-2xl bg-gradient-to-b from-white/[0.07] to-white/[0.02] border border-white/10 flex items-center justify-center shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
+                        <HexLogo className="w-8 h-8" iconColor="fill-white" />
+                    </div>
+                    <div className="flex flex-col">
+                        <span className="text-lg font-black tracking-[0.24em] uppercase text-white leading-none">
+                            Auto<span className="text-orange-500 font-light">Grid</span>
+                        </span>
+                        <span className="text-[10px] tracking-[0.22em] uppercase text-zinc-500 mt-1.5 font-medium">
+                            Workshop OS
+                        </span>
+                    </div>
+                </div>
 
-                {/* Mycket subtil highlight på toppen */}
-                <div className="absolute inset-0 rounded-[32px] border border-white/[0.03] pointer-events-none"></div>
-                <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-white/5 to-transparent"></div>
+                {/* Centrerad rubrik + kortkollage */}
+                <div className="relative z-10 my-auto flex flex-col items-center text-center max-w-[580px] mx-auto w-full">
+                    <h2 className="text-4xl xl:text-[46px] font-semibold tracking-[-0.035em] leading-[1.12] text-white mb-14">
+                        Allt i verkstaden på{' '}
+                        <span className="bg-gradient-to-r from-orange-400 via-amber-300 to-orange-500 bg-clip-text text-transparent">
+                            en enda yta.
+                        </span>
+                    </h2>
 
-                <div className="p-8 sm:p-10">
-
-                    <div className="flex flex-col items-center mb-10">
-                        {/* Mörkare låda för ikonen */}
-                        <div className="w-16 h-16 bg-[#18181b] flex items-center justify-center rounded-2xl shadow-inner border border-white/5 mb-6 relative overflow-hidden">
-                            <HexLogo className="w-10 h-10 relative z-10" iconColor="fill-white" />
+                    {/* Lager-på-lager kortkollage med subtil hover-respons */}
+                    <div className="group/cards relative w-full max-w-[540px] h-[285px] flex items-center justify-center select-none">
+                        {/* Bakre vänsterkort: Oljestatus & Lager */}
+                        <div className="absolute left-0 top-6 w-[215px] rounded-2xl bg-[#10141d]/95 border border-white/[0.08] p-4 shadow-[0_24px_55px_rgba(0,0,0,0.7)] -rotate-6 group-hover/cards:-rotate-3 group-hover/cards:-translate-x-2 transition-all duration-500 backdrop-blur-xl text-left overflow-hidden">
+                            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent"></div>
+                            <div className="flex items-center justify-between mb-3">
+                                <span className="w-8 h-8 rounded-xl bg-orange-500/15 border border-orange-500/20 text-orange-400 flex items-center justify-center">
+                                    <window.Icon name="droplet" size={15} />
+                                </span>
+                                <span className="text-[10px] font-mono text-zinc-500 uppercase">Uppsamlare</span>
+                            </div>
+                            <div className="text-xs font-semibold text-zinc-100">Oljestatus &amp; Lager</div>
+                            <div className="mt-3 h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
+                                <div className="h-full w-[64%] bg-gradient-to-r from-orange-500 to-amber-400 rounded-full"></div>
+                            </div>
+                            <div className="mt-2 flex items-center justify-between text-[10px]">
+                                <span className="text-zinc-500">Spillolja</span>
+                                <span className="font-mono text-zinc-300">19.2 / 30 L</span>
+                            </div>
                         </div>
 
-                        <h1 className="text-white font-black uppercase tracking-[0.25em] text-lg flex items-center">
-                            AUTO<span className="text-orange-500 font-light">GRID</span>
+                        {/* Bakre högerkort: Kalender & Planering */}
+                        <div className="absolute right-0 bottom-4 w-[215px] rounded-2xl bg-[#10141d]/95 border border-white/[0.08] p-4 shadow-[0_24px_55px_rgba(0,0,0,0.7)] rotate-6 group-hover/cards:rotate-3 group-hover/cards:translate-x-2 transition-all duration-500 backdrop-blur-xl text-left overflow-hidden">
+                            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent"></div>
+                            <div className="flex items-center justify-between mb-3">
+                                <span className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/10 text-zinc-200 flex items-center justify-center">
+                                    <window.Icon name="calendar" size={15} />
+                                </span>
+                                <span className="text-[10px] font-mono text-zinc-500 uppercase">Kalender</span>
+                            </div>
+                            <div className="text-xs font-semibold text-zinc-100">Planering &amp; Prognos</div>
+                            <div className="mt-2.5 space-y-1.5">
+                                <div className="flex items-center justify-between text-[10px] px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.04] text-zinc-200">
+                                    <span>08:00 Service</span>
+                                    <span className="text-orange-400 font-mono">BOKAD</span>
+                                </div>
+                                <div className="flex items-center justify-between text-[10px] px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.04] text-zinc-400">
+                                    <span>13:00 Felsökning</span>
+                                    <span className="font-mono">OFFERT</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Huvudkort i mitten: Arbetsorder & Fordonsdata */}
+                        <div className="relative z-10 w-[265px] rounded-3xl bg-gradient-to-b from-[#181e2c] to-[#0e121a] border border-white/[0.13] p-5 shadow-[0_34px_85px_rgba(0,0,0,0.92)] group-hover/cards:-translate-y-1 transition-all duration-500 text-left overflow-hidden">
+                            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-orange-400/50 to-transparent"></div>
+                            <div className="flex items-center justify-between mb-4">
+                                <span className="px-2.5 py-1 rounded-full bg-orange-500/15 border border-orange-500/30 text-orange-400 text-[10px] font-bold tracking-wider uppercase">
+                                    Arbetsorder
+                                </span>
+                                <span className="w-7 h-7 rounded-lg bg-white/[0.04] border border-white/[0.07] flex items-center justify-center text-orange-400">
+                                    <window.Icon name="zap" size={14} />
+                                </span>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-2">
+                                <div className="text-xl font-black tracking-[0.14em] text-white font-mono">
+                                    JKL 482
+                                </div>
+                                <span className="text-[10px] font-mono text-zinc-500">2021</span>
+                            </div>
+                            <div className="text-xs text-zinc-400 mt-1">
+                                Oljeservice &amp; serviceprotokoll
+                            </div>
+                            <div className="mt-4 pt-3.5 border-t border-white/[0.07] grid grid-cols-2 gap-2 text-[11px]">
+                                <div>
+                                    <div className="text-[10px] text-zinc-500">Oljespec</div>
+                                    <div className="text-zinc-200 font-medium mt-0.5">5W-30 • 5.2 L</div>
+                                </div>
+                                <div className="text-right">
+                                    <div className="text-[10px] text-zinc-500">Status</div>
+                                    <div className="text-orange-400 font-medium mt-0.5">Bokad</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Nedre rad */}
+                <div className="relative z-10 flex items-center justify-between text-[11px] text-zinc-500">
+                    <span>AutoGrid Workshop OS</span>
+                    <span className="font-mono text-zinc-600">2025</span>
+                </div>
+            </section>
+
+            {/* HÖGER INLOGGNINGSPANEL (OCH FULL MOBILVY) */}
+            <main className="flex-1 flex flex-col justify-between px-6 py-8 sm:px-10 lg:px-14 bg-[#0d1017] relative overflow-hidden">
+                <div className="lg:hidden absolute -top-24 left-1/2 -translate-x-1/2 w-[360px] h-[230px] bg-orange-500/14 rounded-full blur-[100px] pointer-events-none"></div>
+
+                {/* Tom spacer på mobil för balanserad vertikal centrering */}
+                <div className="lg:hidden h-2"></div>
+
+                {/* Formulärblock */}
+                <div className={`relative z-10 w-full max-w-[365px] mx-auto my-auto py-8 lg:py-0 ${shake ? 'ag-shake' : ''}`}>
+                    {/* Större centrerad logga på mobil */}
+                    <div className="flex lg:hidden flex-col items-center text-center mb-8">
+                        <div className="w-18 h-18 p-3.5 rounded-2xl bg-gradient-to-b from-white/[0.08] to-white/[0.02] border border-white/10 flex items-center justify-center shadow-[0_14px_40px_rgba(0,0,0,0.65)] mb-5">
+                            <HexLogo className="w-11 h-11" iconColor="fill-white" />
+                        </div>
+                        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-white">
+                            Logga in på Auto<span className="text-orange-500">Grid</span>
                         </h1>
-                        <p className="text-zinc-600 text-[8px] font-black tracking-[0.3em] uppercase mt-2">Secure Access</p>
+                        <p className="text-xs text-zinc-400 mt-1.5">
+                            Ange dina operatörsuppgifter för att fortsätta.
+                        </p>
                     </div>
 
-                    <form onSubmit={handleLogin} className="space-y-5">
+                    {/* Enhetlig desktop-rubrik */}
+                    <div className="hidden lg:block mb-7">
+                        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-white">
+                            Logga in på Auto<span className="text-orange-500">Grid</span>
+                        </h1>
+                        <p className="text-xs text-zinc-400 mt-1.5">
+                            Ange dina operatörsuppgifter för att fortsätta.
+                        </p>
+                    </div>
+
+                    <form onSubmit={handleLogin} className="space-y-3.5">
                         {error && (
-                            <div className="p-3 bg-red-900/20 border border-red-500/30 rounded-xl text-red-400 text-[12px] font-medium flex items-center gap-2.5 animate-in slide-in-from-top-2 mb-2">
-                                <window.Icon name="alert-octagon" size={16} className="shrink-0 text-red-500" />
+                            <div className="px-4 py-3 bg-red-500/10 border border-red-500/25 rounded-2xl text-red-300 text-xs flex items-center gap-2.5 animate-in fade-in">
+                                <window.Icon name="alert-circle" size={15} className="shrink-0 text-red-400" />
                                 <span>{error}</span>
                             </div>
                         )}
 
-                        <div className="space-y-1.5">
-                            <label htmlFor="emailInput" className="text-[9px] font-black text-zinc-500 uppercase tracking-widest pl-1">
-                                E-postadress
-                            </label>
-                            <div className="relative group/input">
-                                <div className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-zinc-500 group-focus-within/input:text-orange-500 transition-colors">
+                        {resetSent && (
+                            <div className="px-4 py-3 bg-emerald-500/10 border border-emerald-500/25 rounded-2xl text-emerald-300 text-xs flex items-center gap-2.5 animate-in fade-in">
+                                <window.Icon name="check-circle-2" size={15} className="shrink-0 text-emerald-400" />
+                                <span>Återställningslänk skickad till din e-post.</span>
+                            </div>
+                        )}
+
+                        {useSavedAccount && email ? (
+                            <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#141821] border border-white/[0.1]">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="w-10 h-10 rounded-full bg-[#1e2536] border border-white/10 flex items-center justify-center text-zinc-100 font-semibold text-xs tracking-wider shrink-0">
+                                        {profileInfo.initials}
+                                    </div>
+                                    <div className="min-w-0">
+                                        <div className="text-sm font-semibold text-white truncate leading-tight">
+                                            {profileInfo.name}
+                                        </div>
+                                        <div className="text-[11px] text-zinc-400 truncate mt-0.5">
+                                            {email}
+                                        </div>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setUseSavedAccount(false);
+                                        setEmail('');
+                                        setPassword('');
+                                        setError('');
+                                        setTimeout(() => emailRef.current?.focus(), 0);
+                                    }}
+                                    disabled={isLoading}
+                                    className="px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-[11px] font-medium text-zinc-300 hover:text-white transition-colors shrink-0 disabled:opacity-50"
+                                >
+                                    Byt konto
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="relative group/field">
+                                <div className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-zinc-500 group-focus-within/field:text-orange-400 transition-colors">
                                     <window.Icon name="mail" size={16} />
                                 </div>
                                 <input 
                                     id="emailInput"
                                     ref={emailRef}
                                     type="email" 
-                                    placeholder="namn@foretag.se" 
+                                    autoComplete="email"
+                                    placeholder="E-postadress" 
                                     required
-                                    className="w-full h-12 bg-[#18181b] border border-white/5 rounded-2xl pl-11 text-white text-[13px] outline-none focus:border-orange-500/50 focus:ring-1 focus:ring-orange-500/50 transition-all placeholder:text-zinc-600 disabled:opacity-50" 
+                                    className="w-full h-[52px] bg-[#141821] border border-white/[0.1] rounded-2xl pl-11 pr-10 text-white text-[15px] outline-none focus:border-orange-500 focus:bg-[#171c27] focus:ring-2 focus:ring-orange-500/20 transition-all placeholder:text-zinc-500 disabled:opacity-50" 
                                     value={email} 
                                     onChange={e => setEmail(e.target.value)} 
                                     disabled={isLoading}
                                 />
+                                {email && !isLoading && (
+                                    <button
+                                        type="button"
+                                        onClick={() => { setEmail(''); emailRef.current?.focus(); }}
+                                        className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-zinc-600 hover:text-zinc-300 transition-colors"
+                                        tabIndex="-1"
+                                        title="Rensa e-post"
+                                    >
+                                        <window.Icon name="x" size={15} />
+                                    </button>
+                                )}
                             </div>
+                        )}
+
+                        <div className="relative group/field">
+                            <div className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-zinc-500 group-focus-within/field:text-orange-400 transition-colors">
+                                <window.Icon name="lock" size={16} />
+                            </div>
+                            <input 
+                                id="passwordInput"
+                                ref={passwordRef}
+                                type={showPassword ? "text" : "password"} 
+                                autoComplete="current-password"
+                                placeholder="Lösenord" 
+                                required
+                                onKeyUp={handlePasswordKeyEvent}
+                                onKeyDown={handlePasswordKeyEvent}
+                                className="w-full h-[52px] bg-[#141821] border border-white/[0.1] rounded-2xl pl-11 pr-12 text-white text-[15px] outline-none focus:border-orange-500 focus:bg-[#171c27] focus:ring-2 focus:ring-orange-500/20 transition-all placeholder:text-zinc-500 disabled:opacity-50" 
+                                value={password} 
+                                onChange={e => setPassword(e.target.value)} 
+                                disabled={isLoading}
+                            />
+                            <button 
+                                type="button"
+                                onClick={() => setShowPassword(!showPassword)}
+                                className="absolute inset-y-0 right-0 flex items-center pr-4 text-zinc-500 hover:text-zinc-200 transition-colors focus:outline-none disabled:opacity-50"
+                                tabIndex="-1"
+                                disabled={isLoading}
+                            >
+                                <window.Icon name={showPassword ? "eye-off" : "eye"} size={17} />
+                            </button>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <label htmlFor="passwordInput" className="text-[9px] font-black text-zinc-500 uppercase tracking-widest pl-1">
-                                Lösenord
-                            </label>
-                            <div className="relative group/input">
-                                <div className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-zinc-500 group-focus-within/input:text-orange-500 transition-colors">
-                                    <window.Icon name="lock" size={16} />
-                                </div>
-                                <input 
-                                    id="passwordInput"
-                                    type={showPassword ? "text" : "password"} 
-                                    placeholder="••••••••" 
-                                    required
-                                    className="w-full h-12 bg-[#18181b] border border-white/5 rounded-2xl pl-11 pr-11 text-white text-[13px] outline-none focus:border-orange-500/50 focus:ring-1 focus:ring-orange-500/50 transition-all placeholder:text-zinc-600 disabled:opacity-50 tracking-widest font-mono" 
-                                    value={password} 
-                                    onChange={e => setPassword(e.target.value)} 
-                                    disabled={isLoading}
-                                />
-                                <button 
-                                    type="button"
-                                    onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute inset-y-0 right-0 flex items-center pr-4 text-zinc-500 hover:text-white transition-colors focus:outline-none disabled:opacity-50"
-                                    tabIndex="-1"
-                                    disabled={isLoading}
-                                >
-                                    <window.Icon name={showPassword ? "eye-off" : "eye"} size={16} />
-                                </button>
-                            </div>
+                        {capsLockOn && (
+                            <p className="text-[11px] text-amber-400 flex items-center gap-1.5 px-1">
+                                <window.Icon name="alert-triangle" size={12} />
+                                Caps Lock är aktiverat
+                            </p>
+                        )}
+
+                        <div className="pt-2">
+                            <button 
+                                type="submit" 
+                                disabled={isLoading}
+                                className="w-full h-12 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 disabled:opacity-60 disabled:cursor-not-allowed text-zinc-950 font-bold rounded-full text-sm tracking-wide transition-all shadow-[0_10px_30px_rgba(249,115,22,0.28)] hover:shadow-[0_14px_38px_rgba(249,115,22,0.42)] active:scale-[0.99] flex items-center justify-center gap-2 group/btn"
+                            >
+                                {isLoading ? (
+                                    <>
+                                        <window.Icon name="loader-2" size={16} className="animate-spin" />
+                                        <span>Loggar in...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <span>Logga in</span>
+                                        <window.Icon name="arrow-right" size={16} className="group-hover/btn:translate-x-0.5 transition-transform" />
+                                    </>
+                                )}
+                            </button>
                         </div>
 
-                        <button 
-                            type="submit" 
-                            disabled={isLoading}
-                            className="w-full h-12 mt-8 bg-gradient-to-r from-orange-500 to-orange-600 disabled:opacity-70 disabled:cursor-not-allowed text-black font-black rounded-2xl text-[12px] tracking-widest uppercase transition-all hover:scale-[1.02] shadow-[0_0_20px_rgba(249,115,22,0.3)] hover:shadow-[0_0_30px_rgba(249,115,22,0.4)] active:scale-[0.98] flex items-center justify-center gap-3"
-                        >
-                            {isLoading ? (
-                                <>
-                                    <window.Icon name="loader-2" size={18} className="animate-spin text-black/80" />
-                                    <span>Verifierar...</span>
-                                </>
-                            ) : (
-                                <>
-                                    <span>Logga in</span>
-                                    <window.Icon name="arrow-right" size={16} className="opacity-80 transition-transform" />
-                                </>
-                            )}
-                        </button>
+                        <div className="pt-2 text-center">
+                            <button
+                                type="button"
+                                onClick={handleResetPassword}
+                                className="text-xs font-medium text-zinc-400 hover:text-white transition-colors"
+                                tabIndex="-1"
+                            >
+                                Glömt lösenord?
+                            </button>
+                        </div>
                     </form>
                 </div>
-            </div>
+
+                {/* Sidfot */}
+                <footer className="relative z-10 w-full max-w-[365px] mx-auto pt-4 flex items-center justify-center gap-3 text-[11px] text-zinc-500">
+                    <span className="flex items-center gap-1.5">
+                        <window.Icon name="shield-check" size={13} className="text-orange-500/80" />
+                        Krypterad session
+                    </span>
+                    <span className="text-zinc-700">•</span>
+                    <span>AutoGrid 2025</span>
+                </footer>
+            </main>
         </div>
     );
 });
