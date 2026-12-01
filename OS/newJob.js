@@ -140,6 +140,21 @@ window.NewJobView = ({ editingJob, setView, allJobs = [] }) => {
     ];
     const [expenses, setExpenses] = React.useState(emptyExpenses);
     const [selectedExpenses, setSelectedExpenses] = React.useState([]);
+    const [draggedExpenseIdx, setDraggedExpenseIdx] = React.useState(null);
+
+    const handleExpenseDrop = (targetIdx) => {
+        if (draggedExpenseIdx === null || draggedExpenseIdx === targetIdx) {
+            setDraggedExpenseIdx(null);
+            return;
+        }
+        const updated = [...expenses];
+        const [moved] = updated.splice(draggedExpenseIdx, 1);
+        updated.splice(targetIdx, 0, moved);
+        setExpenses(updated);
+        setSelectedExpenses([]);
+        setDraggedExpenseIdx(null);
+        setTimeout(() => { if (window.lucide) window.lucide.createIcons(); }, 30);
+    };
     
     const emptyPayments = [{ desc: '', amount: '', date: today }];
     const [payments, setPayments] = React.useState(emptyPayments);
@@ -1372,9 +1387,22 @@ window.NewJobView = ({ editingJob, setView, allJobs = [] }) => {
                                                 </thead>
                                                 <tbody className="divide-y divide-zinc-200 dark:divide-white/5 bg-white dark:bg-[#1e293b]">
                                                     {expenses.map((ex, i) => (
-                                                        <tr key={i} className={`group transition-colors ${selectedExpenses.includes(i) ? 'bg-[#168a9c]/5' : 'hover:bg-zinc-50 dark:hover:bg-white/5'}`}>
+                                                        <tr
+                                                            key={i}
+                                                            draggable
+                                                            onDragStart={() => setDraggedExpenseIdx(i)}
+                                                            onDragOver={(e) => e.preventDefault()}
+                                                            onDrop={() => handleExpenseDrop(i)}
+                                                            onDragEnd={() => setDraggedExpenseIdx(null)}
+                                                            className={`group transition-colors ${draggedExpenseIdx === i ? 'opacity-40' : ''} ${selectedExpenses.includes(i) ? 'bg-[#168a9c]/5' : 'hover:bg-zinc-50 dark:hover:bg-white/5'}`}
+                                                        >
                                                             <td className="p-1 sm:p-2 border-r border-zinc-200 dark:border-white/10 text-center">
-                                                                <input type="checkbox" checked={selectedExpenses.includes(i)} onChange={() => setSelectedExpenses(prev => prev.includes(i) ? prev.filter(idx => idx !== i) : [...prev, i])} className="rounded-sm border-zinc-300 cursor-pointer focus:ring-0" />
+                                                                <div className="flex items-center justify-center gap-1">
+                                                                    <span className="cursor-grab active:cursor-grabbing text-zinc-300 hover:text-zinc-500 dark:text-zinc-600 dark:hover:text-zinc-400" title="Dra för att ändra ordning">
+                                                                        <SafeIcon name="grip-vertical" size={12} />
+                                                                    </span>
+                                                                    <input type="checkbox" checked={selectedExpenses.includes(i)} onChange={() => setSelectedExpenses(prev => prev.includes(i) ? prev.filter(idx => idx !== i) : [...prev, i])} className="rounded-sm border-zinc-300 cursor-pointer focus:ring-0" />
+                                                                </div>
                                                             </td>
                                                             <td className="p-1 sm:p-2 border-r border-zinc-200 dark:border-white/10">
                                                                 <div className="flex items-center gap-1.5 sm:gap-2">
