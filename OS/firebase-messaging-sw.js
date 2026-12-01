@@ -17,6 +17,6 @@ messaging.onBackgroundMessage((payload) => {
     const body = payload.notification?.body || payload.data?.body || '';
     self.registration.showNotification(title, {
         body,
-        icon: '/icons/icon-192.png'
+        icon: '/icons/192x192.png'
     });
-}); 
+});
