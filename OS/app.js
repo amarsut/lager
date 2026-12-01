@@ -297,13 +297,15 @@ const App = () => {
                     }, { merge: true });
                 }
 
-                unsubscribeOnMessage = messaging.onMessage((payload) => {
+                unsubscribeOnMessage = messaging.onMessage(async (payload) => {
                     if (Notification.permission === 'granted') {
                         const title = payload.notification?.title || payload.data?.title || 'AutoGrid';
                         const body = payload.notification?.body || payload.data?.body || '';
-                        new Notification(title, {
+                        await reg.showNotification(title, {
                             body,
-                            icon: '/icons/icon-192.png'
+                            icon: './icons/192x192.png',
+                            tag: 'autogrid-chat',
+                            renotify: true
                         });
                     }
                 });
