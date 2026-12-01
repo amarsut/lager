@@ -1324,7 +1324,7 @@ const LoginScreen = memo(() => {
                 <div className="lg:hidden h-2"></div>
 
                 {/* Formulärblock */}
-                <div className={`relative z-10 w-full max-w-[365px] mx-auto my-auto py-8 lg:py-0 ${shake ? 'ag-shake' : ''}`}>
+                <div className={`relative z-10 w-full max-w-[365px] lg:max-w-[460px] xl:max-w-[520px] mx-auto my-auto py-8 lg:py-0 ${shake ? 'ag-shake' : ''}`}>
                     {/* Större centrerad logga på mobil */}
                     <div className="flex lg:hidden flex-col items-center text-center mb-8">
                         <div className="w-18 h-18 p-3.5 rounded-2xl bg-gradient-to-b from-white/[0.08] to-white/[0.02] border border-white/10 flex items-center justify-center shadow-[0_14px_40px_rgba(0,0,0,0.65)] mb-5">
@@ -1364,7 +1364,7 @@ const LoginScreen = memo(() => {
                         )}
 
                         {useSavedAccount && email ? (
-                            <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#141821] border border-white/[0.1]">
+                            <div className="flex items-center justify-between gap-3 p-3 lg:p-4 rounded-2xl bg-[#141821] border border-white/[0.1]">
                                 <div className="flex items-center gap-3 min-w-0">
                                     <div className="w-10 h-10 rounded-full bg-[#1e2536] border border-white/10 flex items-center justify-center text-zinc-100 font-semibold text-xs tracking-wider shrink-0">
                                         {profileInfo.initials}
@@ -1405,7 +1405,7 @@ const LoginScreen = memo(() => {
                                     autoComplete="email"
                                     placeholder="E-postadress" 
                                     required
-                                    className="w-full h-[52px] bg-[#141821] border border-white/[0.1] rounded-2xl pl-11 pr-10 text-white text-[15px] outline-none focus:border-orange-500 focus:bg-[#171c27] focus:ring-2 focus:ring-orange-500/20 transition-all placeholder:text-zinc-500 disabled:opacity-50" 
+                                    className="w-full h-[52px] lg:h-[60px] bg-[#141821] border border-white/[0.1] rounded-2xl pl-11 pr-10 text-white text-[15px] lg:text-base outline-none focus:border-orange-500 focus:bg-[#171c27] focus:ring-2 focus:ring-orange-500/20 transition-all placeholder:text-zinc-500 disabled:opacity-50"
                                     value={email} 
                                     onChange={e => setEmail(e.target.value)} 
                                     disabled={isLoading}
@@ -1437,7 +1437,7 @@ const LoginScreen = memo(() => {
                                 required
                                 onKeyUp={handlePasswordKeyEvent}
                                 onKeyDown={handlePasswordKeyEvent}
-                                className="w-full h-[52px] bg-[#141821] border border-white/[0.1] rounded-2xl pl-11 pr-12 text-white text-[15px] outline-none focus:border-orange-500 focus:bg-[#171c27] focus:ring-2 focus:ring-orange-500/20 transition-all placeholder:text-zinc-500 disabled:opacity-50" 
+                                className="w-full h-[52px] lg:h-[60px] bg-[#141821] border border-white/[0.1] rounded-2xl pl-11 pr-12 text-white text-[15px] lg:text-base outline-none focus:border-orange-500 focus:bg-[#171c27] focus:ring-2 focus:ring-orange-500/20 transition-all placeholder:text-zinc-500 disabled:opacity-50"
                                 value={password} 
                                 onChange={e => setPassword(e.target.value)} 
                                 disabled={isLoading}
@@ -1464,7 +1464,7 @@ const LoginScreen = memo(() => {
                             <button 
                                 type="submit" 
                                 disabled={isLoading}
-                                className="w-full h-12 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 disabled:opacity-60 disabled:cursor-not-allowed text-zinc-950 font-bold rounded-full text-sm tracking-wide transition-all shadow-[0_10px_30px_rgba(249,115,22,0.28)] hover:shadow-[0_14px_38px_rgba(249,115,22,0.42)] active:scale-[0.99] flex items-center justify-center gap-2 group/btn"
+                                className="w-full h-12 lg:h-[54px] bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 disabled:opacity-60 disabled:cursor-not-allowed text-zinc-950 font-bold rounded-full text-sm lg:text-[15px] tracking-wide transition-all shadow-[0_10px_30px_rgba(249,115,22,0.28)] hover:shadow-[0_14px_38px_rgba(249,115,22,0.42)] active:scale-[0.99] flex items-center justify-center gap-2 group/btn"
                             >
                                 {isLoading ? (
                                     <>
@@ -1494,7 +1494,7 @@ const LoginScreen = memo(() => {
                 </div>
 
                 {/* Sidfot */}
-                <footer className="relative z-10 w-full max-w-[365px] mx-auto pt-4 flex items-center justify-center gap-3 text-[11px] text-zinc-500">
+                <footer className="relative z-10 w-full max-w-[365px] lg:max-w-[460px] xl:max-w-[520px] mx-auto pt-4 flex items-center justify-center gap-3 text-[11px] text-zinc-500">
                     <span className="flex items-center gap-1.5">
                         <window.Icon name="shield-check" size={13} className="text-orange-500/80" />
                         Krypterad session
