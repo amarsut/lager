@@ -305,6 +305,8 @@ const App = () => {
             }
         };
 
+        if (window.__autogridPushInitialized) return;
+        window.__autogridPushInitialized = true;
         let isMounted = true;
         setupPush().then(() => {
             if (!isMounted && typeof unsubscribeOnMessage === 'function') {
