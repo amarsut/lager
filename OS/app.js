@@ -184,7 +184,12 @@ const App = () => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [appReady, setAppReady] = useState(false);
-    const [view, setView] = useState('DASHBOARD');
+    const [defaultView, setDefaultView] = useState(() => localStorage.getItem('sys_default_view') || 'DASHBOARD');
+    const [view, setView] = useState(() => localStorage.getItem('sys_default_view') || 'DASHBOARD');
+
+    useEffect(() => {
+        localStorage.setItem('sys_default_view', defaultView);
+    }, [defaultView]);
     const [viewParams, setViewParams] = useState(null);
     const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth > 1300);
     const [activeFilter, setActiveFilter] = useState('BOKAD');
@@ -520,7 +525,7 @@ const App = () => {
     }, []);
 
     useEffect(() => {
-        if (!window.history.state) window.history.replaceState({ view: 'DASHBOARD', params: null }, "");
+        if (!window.history.state) window.history.replaceState({ view: defaultView, params: null }, "");
         const handlePopState = (event) => {
             if (event.state) {
                 setView(event.state.view);
@@ -1050,7 +1055,7 @@ const App = () => {
                         {view === 'GAMES' && window.GamesView && <window.GamesView />}
 
                         {/* NYA VYER (Visar platshållare om komponenten inte skapats ännu) */}
-                        {view === 'SETTINGS' && (window.SettingsView ? <window.SettingsView user={user} enableJobLimit={enableJobLimit} setEnableJobLimit={setEnableJobLimit} isDark={isDark} setIsDark={setIsDark} isNightLight={isNightLight} setIsNightLight={setIsNightLight} wasteOilVolume={wasteOilVolume} upcomingBookedOil={upcomingBookedOil} wasteOilHistory={wasteOilHistory} onSetManualWasteOil={handleSetManualWasteOil} onEmptyWasteOil={handleQuickEmptyWasteOil} /> : <div className="p-8 text-zinc-500 font-bold uppercase tracking-widest text-center mt-20">Laddar Inställningar...</div>)}
+                        {view === 'SETTINGS' && (window.SettingsView ? <window.SettingsView user={user} enableJobLimit={enableJobLimit} setEnableJobLimit={setEnableJobLimit} isDark={isDark} setIsDark={setIsDark} isNightLight={isNightLight} setIsNightLight={setIsNightLight} defaultView={defaultView} setDefaultView={setDefaultView} wasteOilVolume={wasteOilVolume} upcomingBookedOil={upcomingBookedOil} wasteOilHistory={wasteOilHistory} onSetManualWasteOil={handleSetManualWasteOil} onEmptyWasteOil={handleQuickEmptyWasteOil} /> : <div className="p-8 text-zinc-500 font-bold uppercase tracking-widest text-center mt-20">Laddar Inställningar...</div>)}
                     </div>
 
                     {/* Mobila Bottenmenyn (Klassisk men renare, utan text) */}
