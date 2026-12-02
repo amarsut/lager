@@ -26,7 +26,7 @@ const SettingToggle = ({ label, description, icon, active, onChange, danger = fa
     </div>
 );
 
-window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isDark, setIsDark, isNightLight, setIsNightLight, wasteOilVolume = 0, upcomingBookedOil = 0, wasteOilHistory = [], onSetManualWasteOil, onEmptyWasteOil }) => {
+window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isDark, setIsDark, isNightLight, setIsNightLight, defaultView = 'DASHBOARD', setDefaultView, wasteOilVolume = 0, upcomingBookedOil = 0, wasteOilHistory = [], onSetManualWasteOil, onEmptyWasteOil }) => {
 
     const [isCompact, setIsCompact] = React.useState(() => localStorage.getItem('autogrid_table_density') === 'compact');
     const [cacheCleared, setCacheCleared] = React.useState(false);
@@ -237,6 +237,30 @@ window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isD
                             active={isCompact}
                             onChange={handleCompactToggle}
                         />
+                        {setDefaultView && (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 bg-white dark:bg-[#182032] border border-zinc-200 dark:border-white/5 rounded-2xl">
+                                <div className="flex items-center gap-4 pr-4">
+                                    <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-500 dark:bg-orange-500/10 dark:text-orange-400 flex items-center justify-center shrink-0">
+                                        <SafeIcon name="layout" size={18} />
+                                    </div>
+                                    <div className="flex flex-col">
+                                        <span className="text-[13px] font-bold text-zinc-900 dark:text-white leading-tight mb-0.5">Standardvy vid start</span>
+                                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">Välj vilken vy som öppnas först på den här enheten.</span>
+                                    </div>
+                                </div>
+                                <select
+                                    value={defaultView}
+                                    onChange={(e) => setDefaultView(e.target.value)}
+                                    className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 text-[12px] font-bold text-zinc-900 dark:text-white outline-none focus:border-orange-500 cursor-pointer shrink-0"
+                                >
+                                    <option value="DASHBOARD">Dashboard</option>
+                                    <option value="CALENDAR">Kalender</option>
+                                    <option value="PROGNOS">Prognos</option>
+                                    <option value="CUSTOMERS">Kunder</option>
+                                    <option value="LAGER">Lager</option>
+                                </select>
+                            </div>
+                        )}
                     </div>
                 </div>
 
