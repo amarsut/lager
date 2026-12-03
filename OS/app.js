@@ -294,7 +294,13 @@ const App = () => {
                 });
 
                 if (token) {
-                    await db.collection('fcmTokens').doc(token).set({
+                    let deviceId = localStorage.getItem('autogrid_device_id');
+                    if (!deviceId) {
+                        deviceId = (crypto.randomUUID ? crypto.randomUUID() : `dev_${Date.now()}_${Math.random().toString(36).slice(2)}`);
+                        localStorage.setItem('autogrid_device_id', deviceId);
+                    }
+
+                    await db.collection('fcmTokens').doc(deviceId).set({
                         token,
                         uid: user.uid || 'operator',
                         email: user.email || '',
@@ -780,6 +786,15 @@ const App = () => {
                 setAllLagerItems(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
             });
     }, [user]);
+
+    // KÖR SYSTEM-BRIEFINGS (vid laddning + var 30:e minut)
+    useEffect(() => {
+        if (!user || !window.runSystemBriefings || allJobs.length === 0) return;
+        const run = () => window.runSystemBriefings({ db, allJobs, allLagerItems, wasteOilVolume });
+        run();
+        const interval = setInterval(run, 30 * 60 * 1000);
+        return () => clearInterval(interval);
+    }, [user, allJobs, allLagerItems, wasteOilVolume]);
 
     const statusCounts = useMemo(() => {
         const counts = { 'ALLA': allJobs.length, 'BOKAD': 0, 'OFFERERAD': 0, 'EJ BOKAD': 0, 'KLAR': 0, 'FAKTURERAS': 0 };
