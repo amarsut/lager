@@ -821,14 +821,14 @@ const App = () => {
             });
     }, [user]);
 
-    // KÖR SYSTEM-BRIEFINGS (vid laddning + var 30:e minut)
+    // KÖR SYSTEM-BRIEFINGS (vid laddning + var 10:e minut)
     useEffect(() => {
         if (!user || !window.runSystemBriefings || allJobs.length === 0) return;
-        const run = () => window.runSystemBriefings({ db, allJobs, allLagerItems, wasteOilVolume });
+        const run = () => window.runSystemBriefings({ db, allJobs, allLagerItems, wasteOilVolume, projectedWasteOil, upcomingBookedOil });
         run();
-        const interval = setInterval(run, 30 * 60 * 1000);
+        const interval = setInterval(run, 2 * 60 * 1000);
         return () => clearInterval(interval);
-    }, [user, allJobs, allLagerItems, wasteOilVolume]);
+    }, [user, allJobs, allLagerItems, wasteOilVolume, projectedWasteOil, upcomingBookedOil]);
 
     const statusCounts = useMemo(() => {
         const counts = { 'ALLA': allJobs.length, 'BOKAD': 0, 'OFFERERAD': 0, 'EJ BOKAD': 0, 'KLAR': 0, 'FAKTURERAS': 0 };
