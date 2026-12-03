@@ -292,9 +292,21 @@ const App = () => {
                     }
                 }
 
-                const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js', {
+                const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js?v=3', {
                     scope: './firebase-cloud-messaging-push-scope'
                 });
+                reg.update().catch(() => {});
+
+                if (!reg.active) {
+                    const sw = reg.installing || reg.waiting;
+                    if (sw) {
+                        await new Promise(resolve => {
+                            sw.addEventListener('statechange', () => {
+                                if (sw.state === 'activated') resolve();
+                            });
+                        });
+                    }
+                }
 
                 const messaging = firebase.messaging();
                 const token = await messaging.getToken({
@@ -318,7 +330,20 @@ const App = () => {
                 }
 
                 unsubscribeOnMessage = messaging.onMessage((payload) => {
-                    console.log('Förgrundsmeddelande mottaget:', payload);
+                    const d = payload.data || {};
+                    const title = d.title || 'Chatt';
+                    const body = d.body || 'Nytt meddelande';
+                    if (Notification.permission === 'granted') {
+                        const n = new Notification(title, {
+                            body,
+                            tag: d.tag || `autogrid-${Date.now()}`
+                        });
+                        n.onclick = () => {
+                            window.focus();
+                            if (d.url) window.location.href = d.url;
+                            n.close();
+                        };
+                    }
                 });
             } catch (err) {
                 console.warn('Push-registrering misslyckades:', err);
