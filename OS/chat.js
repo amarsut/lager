@@ -474,15 +474,29 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
         if (!file) return;
         setIsUploading(true);
         try {
-            let fileData = file.type.startsWith('image/') ? await compressImage(file) : await new Promise(res => {
+            const isImg = file.type.startsWith('image/');
+            let fileData = isImg ? await compressImage(file) : await new Promise(res => {
                 const r = new FileReader(); r.onload = (ev) => res(ev.target.result); r.readAsDataURL(file);
             });
-            if (fileData.length > 1048487) {
+
+            let finalUrl = fileData;
+            if (isImg && window.firebase && typeof window.firebase.storage === 'function') {
+                try {
+                    const blob = await fetch(fileData).then(r => r.blob());
+                    const ref = window.firebase.storage().ref(`chat_images/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`);
+                    await ref.put(blob);
+                    finalUrl = await ref.getDownloadURL();
+                } catch (storageErr) {
+                    console.warn('Storage upload misslyckades, använder base64:', storageErr);
+                }
+            }
+
+            if (finalUrl.startsWith('data:') && finalUrl.length > 1048487) {
                 alert("Filen är för stor (Max 1MB).");
                 setIsUploading(false); return;
             }
             await window.db.collection("notes").add({
-                text: file.name, fileUrl: fileData, type: file.type.startsWith('image/') ? 'image' : 'file',
+                text: file.name, fileUrl: finalUrl, type: isImg ? 'image' : 'file',
                 timestamp: new Date().toISOString(), sender: user.email
             });
         } catch (err) { console.error(err); }
