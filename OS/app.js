@@ -294,13 +294,13 @@ const App = () => {
                 });
 
                 if (token) {
-                    let deviceId = localStorage.getItem('autogrid_device_id');
-                    if (!deviceId) {
-                        deviceId = (crypto.randomUUID ? crypto.randomUUID() : `dev_${Date.now()}_${Math.random().toString(36).slice(2)}`);
-                        localStorage.setItem('autogrid_device_id', deviceId);
+                    const lastToken = localStorage.getItem('autogrid_last_fcm_token');
+                    if (lastToken && lastToken !== token) {
+                        await db.collection('fcmTokens').doc(lastToken).delete().catch(() => {});
                     }
+                    localStorage.setItem('autogrid_last_fcm_token', token);
 
-                    await db.collection('fcmTokens').doc(deviceId).set({
+                    await db.collection('fcmTokens').doc(token).set({
                         token,
                         uid: user.uid || 'operator',
                         email: user.email || '',
