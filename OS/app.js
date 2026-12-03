@@ -284,6 +284,14 @@ const App = () => {
                 const permission = await Notification.requestPermission();
                 if (permission !== 'granted') return;
 
+                const regs = await navigator.serviceWorker.getRegistrations();
+                for (const r of regs) {
+                    const scriptURL = r.active?.scriptURL || r.waiting?.scriptURL || r.installing?.scriptURL || '';
+                    if (scriptURL.includes('firebase-messaging-sw.js') && !r.scope.includes('firebase-cloud-messaging-push-scope')) {
+                        await r.unregister();
+                    }
+                }
+
                 const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js', {
                     scope: './firebase-cloud-messaging-push-scope'
                 });
