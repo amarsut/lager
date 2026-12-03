@@ -21,9 +21,12 @@ messaging.onBackgroundMessage((payload) => {
   const body = d.body || 'Nytt meddelande';
   const isCritical = d.critical === 'true';
 
+  const isAndroid = /Android/i.test(self.navigator?.userAgent || '');
+
   const options = {
     body,
-    icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    badge: './badge-96.png',
+    ...(isAndroid ? { icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=' } : {}),
     tag: d.tag || `autogrid-${Date.now()}`,
     renotify: true,
     requireInteraction: isCritical,
