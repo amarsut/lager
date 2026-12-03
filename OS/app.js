@@ -284,8 +284,9 @@ const App = () => {
                 const permission = await Notification.requestPermission();
                 if (permission !== 'granted') return;
 
-                const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
-                await navigator.serviceWorker.ready;
+                const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js', {
+                    scope: './firebase-cloud-messaging-push-scope'
+                });
 
                 const messaging = firebase.messaging();
                 const token = await messaging.getToken({
