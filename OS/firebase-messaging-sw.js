@@ -13,20 +13,48 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-  const title = payload.data?.title || 'AutoGrid • Meddelande';
-  const body = payload.data?.body || 'Nytt meddelande i chatten';
-  const tag = payload.data?.messageId || 'autogrid-chat';
+  const d = payload.data || {};
+  const title = d.title || 'AutoGrid • Meddelande';
+  const body = d.body || 'Nytt meddelande i chatten';
+  const isCritical = d.critical === 'true';
 
-  return self.registration.showNotification(title, {
+  const options = {
     body,
-    tag,
-    renotify: false,
-    data: { url: payload.data?.url || 'https://amarsut.github.io/lager/OS/' }
-  });
+    icon: './icon-192.png',
+    badge: './badge-72.png',
+    tag: d.tag || 'autogrid-chat',
+    renotify: true,
+    requireInteraction: isCritical,
+    vibrate: isCritical ? [200, 100, 200, 100, 200] : [100, 50, 100],
+    actions: [
+      { action: 'open', title: 'Öppna' },
+      { action: 'close', title: 'Stäng' }
+    ],
+    data: { url: d.url || 'https://amarsut.github.io/lager/OS/#chat' }
+  };
+
+  if (d.image && d.image.startsWith('https://')) {
+    options.image = d.image;
+  }
+
+  return self.registration.showNotification(title, options);
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = event.notification.data?.url || 'https://amarsut.github.io/lager/OS/';
-  event.waitUntil(clients.openWindow(url));
+  if (event.action === 'close') return;
+
+  const targetUrl = event.notification.data?.url || 'https://amarsut.github.io/lager/OS/#chat';
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if (client.url.includes('/lager/OS/') && 'focus' in client) {
+          client.navigate(targetUrl);
+          return client.focus();
+        }
+      }
+      return clients.openWindow(targetUrl);
+    })
+  );
 });
