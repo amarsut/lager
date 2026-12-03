@@ -23,7 +23,8 @@ messaging.onBackgroundMessage((payload) => {
 
   const options = {
     body,
-    tag: d.tag || 'autogrid-chat',
+    icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    tag: d.tag || `autogrid-${Date.now()}`,
     renotify: true,
     requireInteraction: isCritical,
     vibrate: isCritical ? [200, 100, 200, 100, 200] : [100, 50, 100],
