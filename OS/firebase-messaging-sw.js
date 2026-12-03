@@ -1,6 +1,9 @@
 importScripts('https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/9.6.1/firebase-messaging-compat.js');
 
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil(clients.claim()));
+
 firebase.initializeApp({
   apiKey: "AIzaSyDwCQkUl-je3L3kF7EuxRC6Dm6Gw2N0nJw",
   authDomain: "planerare-f6006.firebaseapp.com",
@@ -14,14 +17,12 @@ const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
   const d = payload.data || {};
-  const title = d.title || 'AutoGrid • Meddelande';
-  const body = d.body || 'Nytt meddelande i chatten';
+  const title = d.title || 'Chatt';
+  const body = d.body || 'Nytt meddelande';
   const isCritical = d.critical === 'true';
 
   const options = {
     body,
-    icon: './icon-192.png',
-    badge: './badge-72.png',
     tag: d.tag || 'autogrid-chat',
     renotify: true,
     requireInteraction: isCritical,
