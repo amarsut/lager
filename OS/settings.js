@@ -30,6 +30,7 @@ window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isD
 
     const [isCompact, setIsCompact] = React.useState(() => localStorage.getItem('autogrid_table_density') === 'compact');
     const [cacheCleared, setCacheCleared] = React.useState(false);
+    const [testSent, setTestSent] = React.useState(false);
     const [manualWasteOil, setManualWasteOil] = React.useState('');
     const [wasteSaved, setWasteSaved] = React.useState(false);
 
@@ -115,6 +116,30 @@ window.SettingsView = React.memo(({ user, enableJobLimit, setEnableJobLimit, isD
                             >
                                 <SafeIcon name={cacheCleared ? "check" : "trash-2"} size={14} />
                                 {cacheCleared ? "Rensad" : "Rensa Cache"}
+                            </button>
+                        </div>
+                        <div className="flex items-center justify-between p-4 sm:p-5 bg-white dark:bg-[#182032] border border-zinc-200 dark:border-white/5 rounded-2xl">
+                            <div className="flex items-center gap-4 pr-4">
+                                <div className="w-10 h-10 rounded-xl bg-orange-50 dark:bg-orange-500/10 text-orange-500 flex items-center justify-center shrink-0">
+                                    <SafeIcon name="bell" size={18} />
+                                </div>
+                                <div className="flex flex-col">
+                                    <span className="text-[13px] font-bold text-zinc-900 dark:text-white leading-tight mb-0.5">Testa System-briefing</span>
+                                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">Skickar en testnotis till System-fliken i chatten för att verifiera push-notiser.</span>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={async () => {
+                                    if (!window.sendTestBriefing) return;
+                                    await window.sendTestBriefing();
+                                    setTestSent(true);
+                                    setTimeout(() => setTestSent(false), 3000);
+                                }}
+                                className={`px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all shadow-sm flex items-center gap-1.5 active:scale-95 shrink-0 ${testSent ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20' : 'bg-orange-500 hover:bg-orange-600 text-white'}`}
+                            >
+                                <SafeIcon name={testSent ? "check" : "send"} size={14} />
+                                {testSent ? "Skickad" : "Skicka Test"}
                             </button>
                         </div>
                         <div className="flex flex-col gap-4 p-4 sm:p-5 bg-white dark:bg-[#182032] border border-zinc-200 dark:border-white/5 rounded-2xl">
