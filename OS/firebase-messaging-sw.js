@@ -13,14 +13,16 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-    const title = payload.notification?.title || payload.data?.title || 'AutoGrid Chatt';
-    const body = payload.notification?.body || payload.data?.body || 'Nytt meddelande';
-    self.registration.showNotification(title, {
-        body,
-        icon: '/icons/192x192.png',
-        silent: false,
-        vibrate: [200, 100, 200]
-    });
+  const title = payload.data?.title || 'AutoGrid • Meddelande';
+  const body = payload.data?.body || 'Nytt meddelande i chatten';
+  const tag = payload.data?.messageId || 'autogrid-chat';
+
+  return self.registration.showNotification(title, {
+    body,
+    tag,
+    renotify: false,
+    data: { url: payload.data?.url || 'https://amarsut.github.io/lager/OS/' }
+  });
 });
 
 self.addEventListener('push', (event) => {
