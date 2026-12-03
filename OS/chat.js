@@ -140,7 +140,7 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
     const [galleryTab, setGalleryTab] = useState('image'); 
     
     const [filter, setFilter] = useState(viewParams?.filter || 'all');
-    const [showAi, setShowAi] = useState(false); // NYTT: Döljer AI som standard
+    const [chatTab, setChatTab] = useState('chat'); // 'chat' | 'system' | 'ai'
     
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     const scrollRef = useRef(null);
@@ -180,7 +180,7 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
         if (filter === 'all') {
             setTimeout(() => scrollToBottom(false), 100);
         }
-    }, [filter, showAi, scrollToBottom]); // NYTT: showAi har lagts till i beroendelistan
+    }, [filter, chatTab, scrollToBottom]);
 
     const handleInputResize = (e) => {
         e.target.style.height = 'auto';
@@ -462,8 +462,7 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                 });
 
                 if (isAiTrigger) {
-                    setShowAi(true); 
-                    // Vi anropar den nya funktionen istället för att ha all logik här
+                    setChatTab('ai');
                     triggerAiFetch(textToSend);
                 }
             }
@@ -550,17 +549,26 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                         )}
                     </div>
                     
-                    {/* MITTEN: Centrerad Titel fungerar nu som AI-knapp */}
+                    {/* MITTEN: Kompakt vy-väljare (Chatt -> AI -> System) */}
                     <div className="flex justify-center shrink-0 mt-1">
-                        <div 
-                            onClick={() => setShowAi(!showAi)}
-                            className={`flex items-center gap-1.5 cursor-pointer px-4 py-1.5 rounded-full transition-all active:scale-95 ${showAi ? 'bg-orange-50 dark:bg-orange-500/10' : 'hover:bg-zinc-200/50 dark:hover:bg-white/5'}`}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const order = ['chat', 'ai', 'system'];
+                                const next = order[(order.indexOf(chatTab) + 1) % order.length];
+                                setChatTab(next);
+                                setFilter('all');
+                            }}
+                            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-zinc-200/70 dark:bg-white/10 hover:bg-zinc-200 dark:hover:bg-white/15 transition-all active:scale-95"
                         >
-                            <h2 className="text-[16px] font-bold text-zinc-900 dark:text-white flex items-center gap-1.5 whitespace-nowrap">
-                                AutoGrid <span className="text-orange-500 font-medium">AI</span>
-                                <window.Icon name={showAi ? "chevron-up" : "chevron-down"} size={16} className={showAi ? "text-orange-500" : "text-zinc-400"} />
-                            </h2>
-                        </div>
+                            <span className="text-[14px] font-bold tracking-tight text-zinc-900 dark:text-white">
+                                AutoGrid
+                            </span>
+                            <span className="text-[14px] font-medium text-orange-500">
+                                {chatTab === 'chat' ? 'Chatt' : chatTab === 'ai' ? 'AI' : 'System'}
+                            </span>
+                            <window.Icon name="chevron-down" size={14} className="text-zinc-500 dark:text-zinc-400 ml-0.5" />
+                        </button>
                     </div>
 
                     {/* HÖGER: Galleri-piller (Återställd till originalet) & Stäng-knapp */}
@@ -638,14 +646,17 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                     ) : (
                         <div className="flex flex-col gap-1 pb-16 relative">
                             {messages.filter(msg => {
-                                // Helt separerade vyer: AI för sig, vanliga chatten för sig.
                                 const isAiMessage = msg.sender === 'AutoGrid_AI' || msg.isAiTrigger;
-                                return showAi ? isAiMessage : !isAiMessage;
+                                const isSystemMessage = msg.sender === 'AutoGrid_System' || msg.isSystem;
+                                if (chatTab === 'ai') return isAiMessage;
+                                if (chatTab === 'system') return isSystemMessage;
+                                return !isAiMessage && !isSystemMessage;
                             }).map((msg, index, filteredMessages) => {
                                 const isMe = msg.sender === user.email;
                                 const isImage = msg.type === 'image' || msg.image;
                                 const isAudio = msg.type === 'audio';
                                 const isAi = msg.sender === 'AutoGrid_AI';
+                                const isSystem = msg.sender === 'AutoGrid_System' || msg.isSystem;
                                 
                                 let currentLabel = "";
                                 if (msg.timestamp) {
@@ -691,6 +702,10 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                                                                 <div className="w-8 h-8 rounded-full flex items-center justify-center bg-white dark:bg-[#1a2235] border border-zinc-200 dark:border-white/10 shadow-sm relative overflow-hidden group-hover:shadow-md transition-all p-1.5">
                                                                     <img src="https://www.gstatic.com/lamda/images/sparkle_resting_v2_darkmode_2bdb7df2724e450073ede.gif" alt="Gemini" className="w-full h-full object-contain" />
                                                                 </div>
+                                                            ) : isSystem ? (
+                                                                <div className="w-8 h-8 rounded-full flex items-center justify-center bg-orange-500/15 border border-orange-500/30 text-orange-500 shadow-sm">
+                                                                    <window.Icon name="bell" size={14} />
+                                                                </div>
                                                             ) : (
                                                                 <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-[11px] font-bold shadow-sm ${getSenderColor(msg.sender)}`}>
                                                                     {getSenderName(msg).charAt(0)}
@@ -707,7 +722,7 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                                                     
                                                     {!isMe && !isSameSenderAsPrev && (
                                                         <span className="text-[11px] font-bold px-1 mb-1 tracking-wide text-zinc-500 dark:text-zinc-400 pl-2">
-                                                            {isAi ? "AutoGrid AI" : getSenderName(msg)}
+                                                            {isAi ? "AutoGrid AI" : isSystem ? "AutoGrid System" : getSenderName(msg)}
                                                         </span>
                                                     )}
 
