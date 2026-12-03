@@ -1,7 +1,59 @@
 // systemBriefing.js - Lokala briefings & systemnotiser till chatten (notes)
 
-window.runSystemBriefings = async ({ db, allJobs = [], allLagerItems = [], wasteOilVolume = 0 }) => {
+window.DEFAULT_NOTIF_SETTINGS = {
+    enabled: true,
+    pausedUntil: null, // timestamp i ms
+    quietHours: false,
+    quietStart: 21,
+    quietEnd: 7,
+    types: {
+        morning: true,
+        upcoming: true,
+        forgotten: true,
+        tomorrow: true,
+        invoice: true,
+        oil: true,
+        oilShortage: true,
+        return: true,
+        missingData: true,
+        monthly: true
+    }
+};
+
+window.getNotificationSettings = () => {
+    try {
+        const saved = JSON.parse(localStorage.getItem('autogrid_notif_settings') || '{}');
+        return {
+            ...window.DEFAULT_NOTIF_SETTINGS,
+            ...saved,
+            types: { ...window.DEFAULT_NOTIF_SETTINGS.types, ...(saved.types || {}) }
+        };
+    } catch {
+        return window.DEFAULT_NOTIF_SETTINGS;
+    }
+};
+
+window.runSystemBriefings = async ({
+    db,
+    allJobs = [],
+    allLagerItems = [],
+    wasteOilVolume = 0,
+    projectedWasteOil = 0,
+    upcomingBookedOil = 0
+}) => {
     if (!db || !allJobs.length) return;
+
+    const cfg = window.getNotificationSettings();
+    if (!cfg.enabled) return;
+    if (cfg.pausedUntil && Date.now() < cfg.pausedUntil) return;
+
+    const nowHour = new Date().getHours();
+    if (cfg.quietHours) {
+        const inQuiet = cfg.quietStart > cfg.quietEnd
+            ? (nowHour >= cfg.quietStart || nowHour < cfg.quietEnd)
+            : (nowHour >= cfg.quietStart && nowHour < cfg.quietEnd);
+        if (inQuiet) return;
+    }
 
     // STÄDNING: Rensa gamla systemnotiser (> 48h) och inaktuella oljevarningar
     try {
@@ -13,7 +65,7 @@ window.runSystemBriefings = async ({ db, allJobs = [], allLagerItems = [], waste
             const d = doc.data();
             const ts = d.timestamp ? new Date(d.timestamp).getTime() : 0;
             const isOld = ts > 0 && ts < cutoffMs;
-            const isResolvedOil = doc.id.startsWith('sys_oil_') && wasteOilVolume < 22;
+            const isResolvedOil = doc.id.startsWith('sys_oil_') && wasteOilVolume < 22 && projectedWasteOil <= 30;
 
             if (isOld || isResolvedOil) {
                 deletions.push(doc.ref.delete());
@@ -28,7 +80,8 @@ window.runSystemBriefings = async ({ db, allJobs = [], allLagerItems = [], waste
 
     const now = new Date();
     const hour = now.getHours();
-    const dayOfWeek = now.getDay(); // 1 = Måndag
+    const dayOfWeek = now.getDay(); // 0 = Sön, 1 = Mån, 5 = Fre
+    const dayOfMonth = now.getDate();
     const toLocalDate = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
 
     const today = toLocalDate(now);
@@ -36,7 +89,6 @@ window.runSystemBriefings = async ({ db, allJobs = [], allLagerItems = [], waste
     tomorrowDate.setDate(now.getDate() + 1);
     const tomorrow = toLocalDate(tomorrowDate);
 
-    // Skriver meddelande max 1 gång per unikt docId (både lokalt och i Firestore)
     const sendOnce = async (docId, text) => {
         const cacheKey = `sys_sent_${docId}`;
         if (localStorage.getItem(cacheKey)) return;
@@ -68,97 +120,179 @@ window.runSystemBriefings = async ({ db, allJobs = [], allLagerItems = [], waste
 
     const formatJobLine = (j) => {
         const time = j.datum && j.datum.includes('T') ? j.datum.split('T')[1].slice(0, 5) : '';
-        return `• ${time ? `${time} — ` : ''}**${j.regnr || 'Saknar regnr'}** (${j.kundnamn || 'Okänd'})${j.paket ? ` • ${j.paket}` : ''}`;
+        const reg = (j.regnr || 'Saknar regnr').toUpperCase();
+        return `• ${time ? `${time} — ` : ''}**${reg}**${j.paket ? ` (${j.paket})` : ''}`;
     };
 
     // 1. MORGONBRIEFING (efter kl. 06:00)
-    if (hour >= 6) {
+    if (cfg.types.morning && hour >= 6) {
         const todaysBooked = allJobs
             .filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(today))
             .sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
 
-        const lines = [`**God morgon!**`];
         if (todaysBooked.length > 0) {
-            lines.push(`Du har **${todaysBooked.length} ${todaysBooked.length === 1 ? 'bil' : 'bilar'}** bokade idag:`);
+            const lines = [
+                `**Morgonbriefing**`,
+                `${todaysBooked.length} ${todaysBooked.length === 1 ? 'bil' : 'bilar'} bokade idag:`
+            ];
             todaysBooked.forEach(j => lines.push(formatJobLine(j)));
-        } else {
-            lines.push(`Inga bilar bokade idag.`);
+            await sendOnce(`sys_morning_${today}`, lines.join('\n'));
         }
-
-        if (wasteOilVolume >= 22) {
-            lines.push(`\n⚠️ Spilloljeuppsamlaren ligger på **${wasteOilVolume.toFixed(1)} / 30 L**.`);
-        }
-
-        await sendOnce(`sys_morning_${today}`, lines.join('\n'));
     }
 
-    // 2. KVÄLLSSUMMERING (efter kl. 17:00)
-    if (hour >= 17) {
-        const doneToday = allJobs.filter(j => String(j.status || '').toUpperCase() === 'KLAR' && String(j.datum || '').startsWith(today));
-        const forgottenToday = allJobs.filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(today));
-        const tomorrowBooked = allJobs
-            .filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(tomorrow))
-            .sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
-        const toInvoice = allJobs.filter(j => String(j.status || '').toUpperCase() === 'FAKTURERAS');
-        const invoiceSum = toInvoice.reduce((s, j) => s + parsePrice(j.pris), 0);
+    // 2. PÅMINNELSE 90 MIN FÖRE NÄSTA BOKADE BIL (fungerar även över midnatt)
+    if (cfg.types.upcoming) {
+        const upcomingTimedJobs = allJobs.filter(
+            j => String(j.status || '').toUpperCase() === 'BOKAD' && /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(String(j.datum || ''))
+        );
+        for (const j of upcomingTimedJobs) {
+            const normalized = String(j.datum).trim().replace(' ', 'T');
+            const jobTime = new Date(normalized).getTime();
+            if (Number.isNaN(jobTime)) continue;
+            const diffMin = Math.round((jobTime - now.getTime()) / 60000);
+            if (diffMin > 0 && diffMin <= 90) {
+                const [jobDate, timePart] = normalized.split('T');
+                const timeStr = (timePart || '').slice(0, 5);
+                const reg = (j.regnr || 'Okänt regnr').toUpperCase();
+                const safeTime = timeStr.replace(':', '');
+                await sendOnce(
+                    `sys_upcoming_${j.id}_${jobDate}_${safeTime}`,
+                    `**Nästa bil om ${diffMin} min**\n**${reg}** kl. ${timeStr}${j.paket ? ` — ${j.paket}` : ''}${j.kundnamn ? ` (${j.kundnamn})` : ''}`
+                );
+            }
+        }
+    }
 
-        const lines = [`**God kväll! Dagens summering:**`];
-        lines.push(`• Klarmarkerade idag: **${doneToday.length} st**`);
+    // 3. GLÖMDA JOBB IDAG (efter kl. 20:00, endast om dagens datum har kvar BOKAD)
+    if (cfg.types.forgotten && hour >= 20) {
+        const forgottenToday = allJobs.filter(
+            j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(today)
+        );
         if (forgottenToday.length > 0) {
-            lines.push(`• Fortfarande BOKAD idag: **${forgottenToday.length} st** (${forgottenToday.map(j => j.regnr).join(', ')})`);
-        }
-        if (toInvoice.length > 0) {
-            lines.push(`• Att fakturera: **${toInvoice.length} st** (${invoiceSum.toLocaleString('sv-SE')} kr)`);
-        }
-        if (tomorrowBooked.length > 0) {
-            lines.push(`\n**Imorgon (${tomorrowBooked.length} bokade):**`);
-            tomorrowBooked.forEach(j => lines.push(formatJobLine(j)));
-        } else {
-            lines.push(`\nInga bilar bokade imorgon ännu.`);
-        }
-
-        await sendOnce(`sys_evening_${today}`, lines.join('\n'));
-    }
-
-    // 3. MÅNDAGSKOLL: Oplanerade & gamla offerter (efter kl. 07:00)
-    if (dayOfWeek === 1 && hour >= 7) {
-        const unplanned = allJobs.filter(j => !j.datum && String(j.status || '').toUpperCase() !== 'KLAR');
-        const sevenDaysAgo = new Date(now);
-        sevenDaysAgo.setDate(now.getDate() - 7);
-        const oldQuotes = allJobs.filter(j => {
-            if (String(j.status || '').toUpperCase() !== 'OFFERERAD') return false;
-            const d = new Date(j.updatedAt || j.datum || 0);
-            return d < sevenDaysAgo;
-        });
-
-        if (unplanned.length > 0 || oldQuotes.length > 0) {
-            const lines = [`**Veckokoll (Måndag):**`];
-            if (unplanned.length > 0) lines.push(`• Oplanerade jobb utan datum: **${unplanned.length} st**`);
-            if (oldQuotes.length > 0) lines.push(`• Offerter äldre än 7 dagar: **${oldQuotes.length} st**`);
-            await sendOnce(`sys_monday_${today}`, lines.join('\n'));
-        }
-    }
-
-    // 4. LAGERVARNING (Artiklar med 0 st i saldo)
-    if (allLagerItems.length > 0) {
-        const outOfStock = allLagerItems.filter(item => {
-            const qty = parseFloat(item.saldo ?? item.antal ?? 1);
-            return !Number.isNaN(qty) && qty <= 0;
-        });
-        if (outOfStock.length > 0) {
-            const names = outOfStock.slice(0, 6).map(i => `• ${i.namn || i.artikel || i.id}`).join('\n');
+            const regs = forgottenToday.map(j => (j.regnr || 'Okänd').toUpperCase()).join(', ');
             await sendOnce(
-                `sys_stock_${today}`,
-                `**Lagervarning (${outOfStock.length} slut i lager):**\n${names}${outOfStock.length > 6 ? `\n...och ${outOfStock.length - 6} till.` : ''}`
+                `sys_forgotten_${today}`,
+                `**Kvar som BOKAD idag**\n${forgottenToday.length} jobb ej klarmarkerade: ${regs}`
             );
         }
     }
 
-    // 5. SPILLOLJA (22 L / 27 L)
-    if (wasteOilVolume >= 27) {
-        await sendOnce(`sys_oil_27_${today}`, `**Spillolja kritisk:** Uppsamlaren är nu på **${wasteOilVolume.toFixed(1)} / 30 L** — dags att tömma.`);
-    } else if (wasteOilVolume >= 22) {
-        await sendOnce(`sys_oil_22_${today}`, `**Spillolja varning:** Uppsamlaren har passerat **${wasteOilVolume.toFixed(1)} / 30 L**.`);
+    // 4. MORGONDAGENS FÖRBEREDELSE (efter kl. 17:00, endast om det finns bokade imorgon)
+    if (cfg.types.tomorrow && hour >= 17) {
+        const tomorrowBooked = allJobs
+            .filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(tomorrow))
+            .sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
+
+        if (tomorrowBooked.length > 0) {
+            const lines = [`**Imorgon (${tomorrowBooked.length} bokade)**`];
+            tomorrowBooked.forEach(j => lines.push(formatJobLine(j)));
+            await sendOnce(`sys_tomorrow_${today}`, lines.join('\n'));
+        }
+    }
+
+    // 5. FREDAGSPÅMINNELSE FAKTURERING (Fredagar efter kl. 14:00)
+    if (cfg.types.invoice && dayOfWeek === 5 && hour >= 14) {
+        const toInvoice = allJobs.filter(j => String(j.status || '').toUpperCase() === 'FAKTURERAS');
+        if (toInvoice.length > 0) {
+            const sum = toInvoice.reduce((s, j) => s + parsePrice(j.kundpris), 0);
+            await sendOnce(
+                `sys_invoice_fri_${today}`,
+                `**Att fakturera**\n${toInvoice.length} jobb väntar på fakturering (${sum.toLocaleString('sv-SE')} kr).`
+            );
+        }
+    }
+
+    // 6. SPILLOLJA (22 L / 27 L / Prognos > 30 L)
+    if (cfg.types.oil) {
+        if (wasteOilVolume >= 27) {
+            await sendOnce(`sys_oil_27_${today}`, `**Spillolja kritisk**\nUppsamlaren är på ${wasteOilVolume.toFixed(1)} / 30 L — töm nu.`);
+        } else if (projectedWasteOil > 30 && upcomingBookedOil > 0) {
+            await sendOnce(`sys_oil_proj_${today}`, `**Spillolja prognos**\nNuvarande ${wasteOilVolume.toFixed(1)} L + bokade jobb (${upcomingBookedOil.toFixed(1)} L) passerar 30 L.`);
+        } else if (wasteOilVolume >= 22) {
+            await sendOnce(`sys_oil_22_${today}`, `**Spillolja snart full**\nUppsamlaren har nått ${wasteOilVolume.toFixed(1)} / 30 L.`);
+        }
+    }
+
+    // 7. OLJEBRIST INFÖR BOKADE JOBB
+    if (cfg.types.oilShortage && upcomingBookedOil > 0 && allLagerItems.length > 0) {
+        const oilStock = allLagerItems
+            .filter(i => `${i.namn || ''} ${i.artikel || ''} ${i.kategori || ''}`.toLowerCase().includes('olja'))
+            .reduce((sum, i) => {
+                const qty = parseFloat(String(i.saldo ?? i.antal ?? 0).replace(',', '.'));
+                return sum + (Number.isNaN(qty) ? 0 : Math.max(0, qty));
+            }, 0);
+
+        if (oilStock > 0 && upcomingBookedOil > oilStock) {
+            await sendOnce(
+                `sys_oil_shortage_${today}`,
+                `**Oljebrist i lager**\nBokade jobb kräver ${upcomingBookedOil.toFixed(1)} L men lagersaldot är ${oilStock.toFixed(1)} L.`
+            );
+        }
+    }
+
+    // 8. KUNDÅTERKOMST (11–12 månader sedan senaste KLAR-service, måndagar kl. 09:00+)
+    if (cfg.types.return && dayOfWeek === 1 && hour >= 9) {
+        const latestByReg = new Map();
+        allJobs.forEach(j => {
+            const reg = String(j.regnr || '').toUpperCase().replace(/\s+/g, '');
+            if (!reg || !j.datum) return;
+            const prev = latestByReg.get(reg);
+            if (!prev || String(j.datum) > String(prev.datum)) latestByReg.set(reg, j);
+        });
+
+        const dueReturn = [];
+        latestByReg.forEach((j, reg) => {
+            if (String(j.status || '').toUpperCase() !== 'KLAR') return;
+            const daysAgo = Math.floor((now.getTime() - new Date(j.datum).getTime()) / 86400000);
+            if (daysAgo >= 335 && daysAgo <= 365) {
+                dueReturn.push(`${reg}${j.kundnamn ? ` (${j.kundnamn})` : ''}`);
+            }
+        });
+
+        if (dueReturn.length > 0) {
+            await sendOnce(
+                `sys_return_${today}`,
+                `**Kundåterkomst (1 år)**\n${dueReturn.length} ${dueReturn.length === 1 ? 'bil' : 'bilar'} redo för årlig service: ${dueReturn.slice(0, 5).join(', ')}${dueReturn.length > 5 ? ` +${dueReturn.length - 5} till` : ''}.`
+            );
+        }
+    }
+
+    // 9. SAKNAD PRISUPPGIFT ELLER UTGIFT (KLAR / FAKTURERAS senaste 14 dagarna)
+    const fourteenDaysAgo = Date.now() - (14 * 86400000);
+    const missingData = allJobs.filter(j => {
+        const st = String(j.status || '').toUpperCase();
+        if (st !== 'KLAR' && st !== 'FAKTURERAS') return false;
+        const ts = new Date(j.updatedAt || j.datum || 0).getTime();
+        if (ts < fourteenDaysAgo) return false;
+        const noPrice = parsePrice(j.kundpris) <= 0;
+        const noExpenses = !Array.isArray(j.utgifter) || j.utgifter.length === 0;
+        return noPrice || noExpenses;
+    });
+
+    if (cfg.types.missingData && missingData.length > 0 && hour >= 16) {
+        const regs = missingData.slice(0, 5).map(j => (j.regnr || 'Okänd').toUpperCase()).join(', ');
+        await sendOnce(
+            `sys_missing_data_${today}`,
+            `**Saknar pris eller utgift**\n${missingData.length} avslutade jobb saknar uppgifter: ${regs}${missingData.length > 5 ? ` +${missingData.length - 5} till` : ''}.`
+        );
+    }
+
+    // 10. MÅNADSSUMMERING (den 1:a varje månad, efter kl. 08:00)
+    if (cfg.types.monthly && dayOfMonth === 1 && hour >= 8) {
+        const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const prevPrefix = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+        const monthName = prevDate.toLocaleDateString('sv-SE', { month: 'long' });
+        const capMonth = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+
+        const prevDone = allJobs.filter(
+            j => String(j.status || '').toUpperCase() === 'KLAR' && String(j.datum || '').startsWith(prevPrefix)
+        );
+        const revenue = prevDone.reduce((s, j) => s + parsePrice(j.kundpris), 0);
+
+        await sendOnce(
+            `sys_monthly_${prevPrefix}`,
+            `**Månadssummering • ${capMonth}**\n${prevDone.length} slutförda jobb • ${revenue.toLocaleString('sv-SE')} kr i omsättning.`
+        );
     }
 };
 
