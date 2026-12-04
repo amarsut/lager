@@ -2670,34 +2670,39 @@ window.DashboardView = React.memo(({
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center bg-zinc-100/90 dark:bg-black/25 p-1 rounded-xl border border-zinc-200/80 dark:border-white/10 gap-0.5 shrink-0">
                             {setIsPrivacyMode && (
                                 <button
+                                    type="button"
                                     onClick={() => setIsPrivacyMode(!isPrivacyMode)}
-                                    className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all border active:scale-90 ${isPrivacyMode ? 'bg-orange-500 text-white border-orange-500 shadow-md' : 'bg-zinc-100 dark:bg-black/20 text-zinc-500 dark:text-zinc-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10 dark:hover:text-white border-transparent dark:border-white/10'}`}
+                                    className={`w-8 h-8 flex items-center justify-center rounded-lg transition-all active:scale-95 ${isPrivacyMode ? 'bg-orange-500 text-white shadow-xs' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-white/5'}`}
                                     title="Sekretessläge"
                                 >
-                                    <window.Icon name={isPrivacyMode ? "eye-off" : "shield"} size={18} />
+                                    <window.Icon name={isPrivacyMode ? "eye-off" : "shield"} size={16} />
                                 </button>
                             )}
-                            <button 
-                                onClick={() => setShowMobileWidgets(!showMobileWidgets)} 
-                                className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all border ${showMobileWidgets ? 'bg-orange-500 text-white border-orange-500 shadow-md' : 'bg-zinc-100 dark:bg-black/20 text-zinc-500 dark:text-zinc-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10 dark:hover:text-white border-transparent dark:border-white/10'}`}
+                            <button
+                                type="button"
+                                onClick={() => setShowMobileWidgets(!showMobileWidgets)}
+                                className={`w-8 h-8 flex items-center justify-center rounded-lg transition-all active:scale-95 ${showMobileWidgets ? 'bg-orange-500 text-white shadow-xs' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-white/5'}`}
+                                title="Dashboard-widgets"
                             >
-                                <window.Icon name={showMobileWidgets ? "chevron-up" : "layout-dashboard"} size={18} />
+                                <window.Icon name={showMobileWidgets ? "chevron-up" : "layout-dashboard"} size={16} />
                             </button>
-                            <button 
-                                onClick={() => window.dispatchEvent(new CustomEvent('open-spotlight'))} 
-                                className="w-10 h-10 flex items-center justify-center rounded-xl bg-zinc-100 dark:bg-black/20 text-zinc-500 dark:text-zinc-400 hover:text-orange-500 dark:hover:text-white transition-colors border border-transparent dark:border-white/10 active:scale-90"
+                            <button
+                                type="button"
+                                onClick={() => window.dispatchEvent(new CustomEvent('open-spotlight'))}
+                                className="w-8 h-8 flex items-center justify-center rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-white/5 transition-all active:scale-95"
+                                title="Snabbsök"
                             >
-                                <window.Icon name="search" size={18} />
+                                <window.Icon name="search" size={16} />
                             </button>
                         </div>
                     </div>
 
                     <div
                         ref={tabsRef}
-                        className="flex overflow-x-auto px-4 pt-2 pb-0 space-x-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] scroll-smooth"
+                        className="flex overflow-x-auto px-3.5 pt-1.5 pb-0 space-x-3.5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] scroll-smooth"
                         onTouchStart={(e) => e.stopPropagation()}
                         onTouchMove={(e) => e.stopPropagation()}
                         onTouchEnd={(e) => e.stopPropagation()}
@@ -2706,9 +2711,9 @@ window.DashboardView = React.memo(({
                             const isActive = activeFilter === f;
                             const count = statusCounts[f] || 0;
                             return (
-                                <button key={f} data-tab={f} onClick={() => { setActiveFilter(f); setShowMobileWidgets(false); }} className={`py-3 px-1 text-[11px] font-bold uppercase tracking-widest transition-all border-b-2 whitespace-nowrap relative ${isActive ? 'text-orange-500 border-orange-500' : 'text-zinc-400 dark:text-zinc-400 border-transparent'}`}>
-                                    {f}
-                                    {count > 0 && <span className={`ml-2 px-1.5 py-0.5 rounded-md text-[9px] ${isActive ? 'bg-orange-50 dark:bg-orange-500/10 text-orange-600 dark:text-orange-400' : 'bg-zinc-100 dark:bg-white/5 text-zinc-400'}`}>{count}</span>}
+                                <button key={f} data-tab={f} onClick={() => { setActiveFilter(f); setShowMobileWidgets(false); }} className={`py-2.5 px-0.5 text-[10.5px] font-bold uppercase tracking-wider transition-all border-b-2 whitespace-nowrap relative flex items-center gap-1.5 ${isActive ? 'text-orange-500 border-orange-500' : 'text-zinc-400 dark:text-zinc-400 border-transparent'}`}>
+                                    <span>{f}</span>
+                                    {count > 0 && <span className={`px-1.5 py-0.5 rounded-md text-[9px] leading-none ${isActive ? 'bg-orange-50 dark:bg-orange-500/10 text-orange-600 dark:text-orange-400' : 'bg-zinc-100 dark:bg-white/5 text-zinc-400'}`}>{count}</span>}
                                 </button>
                             );
                         })}
@@ -2782,24 +2787,25 @@ window.DashboardView = React.memo(({
                 )}
 
                 {['ALLA', 'BOKAD', 'KLAR'].includes(activeFilter) && (
-                    <div className="px-3 mt-3 mb-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                    <div className="px-3 mt-2.5 mb-1.5 animate-in fade-in slide-in-from-top-2 duration-300">
                         <div className="relative group">
-                            <input 
-                                type="text" 
-                                placeholder="SÖK I ALLA UPPDRAG..." 
-                                className="bg-white dark:bg-[#1e293b] border border-zinc-200/80 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 focus:border-orange-500 focus:ring-4 focus:ring-orange-500/10 py-3.5 pl-11 pr-11 text-[12px] font-bold text-zinc-900 dark:text-white outline-none w-full transition-all uppercase tracking-widest placeholder:text-zinc-400 rounded-lg shadow-md"
+                            <input
+                                type="text"
+                                placeholder="Sök regnr, kund, bil eller uppdrag..."
+                                className="bg-white dark:bg-[#1e293b] border border-zinc-200/90 dark:border-white/10 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15 py-2.5 pl-9 pr-9 text-[12px] font-medium text-zinc-900 dark:text-white outline-none w-full transition-all placeholder:text-zinc-400 rounded-xl shadow-2xs"
                                 value={globalSearch}
                                 onChange={(e) => setGlobalSearch(e.target.value)}
                             />
-                            <window.Icon name="search" size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-orange-500 transition-colors duration-300" />
-                            
+                            <window.Icon name="search" size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-orange-500 transition-colors" />
+
                             {globalSearch && (
-                                <button 
+                                <button
+                                    type="button"
                                     onClick={() => setGlobalSearch('')}
-                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-zinc-400 hover:text-red-500 bg-zinc-100 dark:bg-white/5 hover:bg-red-50 dark:hover:bg-red-500/20 rounded-xl transition-all active:scale-95"
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-zinc-400 hover:text-red-500 bg-zinc-100 dark:bg-white/5 hover:bg-red-50 dark:hover:bg-red-500/20 rounded-lg transition-all active:scale-95"
                                     title="Rensa sökning"
                                 >
-                                    <window.Icon name="x" size={14} />
+                                    <window.Icon name="x" size={13} />
                                 </button>
                             )}
                         </div>
