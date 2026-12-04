@@ -117,18 +117,13 @@ window.runSystemBriefings = async ({
 
         try {
             const ref = db.collection('notes').doc(docId);
-            const snap = await ref.get();
-            if (snap.exists) {
-                localStorage.setItem(cacheKey, '1');
-                return;
-            }
             await ref.set({
                 text,
                 sender: 'AutoGrid_System',
                 type: 'text',
                 isSystem: true,
                 timestamp: new Date().toISOString()
-            });
+            }, { merge: true });
             localStorage.setItem(cacheKey, '1');
         } catch (err) {
             console.warn('SystemBriefing error:', err);
