@@ -287,14 +287,12 @@ const App = () => {
                 const regs = await navigator.serviceWorker.getRegistrations();
                 for (const r of regs) {
                     const scriptURL = r.active?.scriptURL || r.waiting?.scriptURL || r.installing?.scriptURL || '';
-                    if (scriptURL.includes('firebase-messaging-sw.js') && !r.scope.includes('firebase-cloud-messaging-push-scope')) {
+                    if (scriptURL.includes('firebase-messaging-sw.js') && r.scope.includes('firebase-cloud-messaging-push-scope')) {
                         await r.unregister();
                     }
                 }
 
-                const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js?v=3', {
-                    scope: './firebase-cloud-messaging-push-scope'
-                });
+                const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js?v=6');
                 reg.update().catch(() => {});
 
                 if (!reg.active) {
@@ -821,10 +819,24 @@ const App = () => {
             });
     }, [user]);
 
-    // KÖR SYSTEM-BRIEFINGS (vid laddning + var 10:e minut)
+    // KÖR SYSTEM-BRIEFINGS (vid laddning + varannan minut)
     useEffect(() => {
         if (!user || !window.runSystemBriefings || allJobs.length === 0) return;
-        const run = () => window.runSystemBriefings({ db, allJobs, allLagerItems, wasteOilVolume, projectedWasteOil, upcomingBookedOil });
+        window.allJobs = allJobs;
+        window.allLagerItems = allLagerItems;
+        window.wasteOilVolume = wasteOilVolume;
+        window.projectedWasteOil = projectedWasteOil;
+        window.upcomingBookedOil = upcomingBookedOil;
+
+        const run = () => window.runSystemBriefings({
+            db,
+            allJobs,
+            allLagerItems,
+            wasteOilVolume,
+            projectedWasteOil,
+            upcomingBookedOil,
+            tasks: window.dashboardTasks || []
+        });
         run();
         const interval = setInterval(run, 2 * 60 * 1000);
         return () => clearInterval(interval);
