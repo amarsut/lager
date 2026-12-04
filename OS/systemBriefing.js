@@ -26,7 +26,8 @@ window.DEFAULT_NOTIF_SETTINGS = {
         oilShortage: true,
         return: true,
         missingData: true,
-        monthly: true
+        monthly: true,
+        tasks: true
     }
 };
 
@@ -77,39 +78,50 @@ window.runSystemBriefings = async ({
     if (cfg.pausedUntil && Date.now() < cfg.pausedUntil) return;
     if (window.isQuietTimeNow(cfg, new Date())) return;
 
-    // STÄDNING: Rensa gamla systemnotiser (> 48h) och inaktuella oljevarningar
-    try {
-        const cutoffMs = Date.now() - (48 * 60 * 60 * 1000);
-        const sysSnap = await db.collection('notes').where('isSystem', '==', true).get();
-        const deletions = [];
-
-        sysSnap.forEach(doc => {
-            const d = doc.data();
-            const ts = d.timestamp ? new Date(d.timestamp).getTime() : 0;
-            const isOld = ts > 0 && ts < cutoffMs;
-            const isResolvedOil = doc.id.startsWith('sys_oil_') && wasteOilVolume < 22 && projectedWasteOil <= 30;
-
-            if (isOld || isResolvedOil) {
-                deletions.push(doc.ref.delete());
-                localStorage.removeItem(`sys_sent_${doc.id}`);
-            }
-        });
-
-        if (deletions.length > 0) await Promise.allSettled(deletions);
-    } catch (cleanErr) {
-        console.warn('SystemBriefing cleanup error:', cleanErr);
-    }
-
     const now = new Date();
     const hour = now.getHours();
     const dayOfWeek = now.getDay(); // 0 = Sön, 1 = Mån, 5 = Fre
     const dayOfMonth = now.getDate();
     const toLocalDate = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+    const normalizeJobDate = (val) => {
+        if (!val) return '';
+        const str = String(val).trim();
+        if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+        const parsed = new Date(str);
+        return Number.isNaN(parsed.getTime()) ? '' : toLocalDate(parsed);
+    };
 
     const today = toLocalDate(now);
     const tomorrowDate = new Date(now);
     tomorrowDate.setDate(now.getDate() + 1);
     const tomorrow = toLocalDate(tomorrowDate);
+
+    // STÄDNING: Kör max en gång per timme för att spara läsningar
+    const lastCleanup = Number(localStorage.getItem('sys_last_cleanup_ms') || 0);
+    if (Date.now() - lastCleanup > 60 * 60 * 1000) {
+        localStorage.setItem('sys_last_cleanup_ms', String(Date.now()));
+        try {
+            const cutoffMs = Date.now() - (48 * 60 * 60 * 1000);
+            const sysSnap = await db.collection('notes').where('isSystem', '==', true).get();
+            const deletions = [];
+
+            sysSnap.forEach(doc => {
+                const d = doc.data();
+                const ts = d.timestamp ? new Date(d.timestamp).getTime() : 0;
+                const isOld = ts > 0 && ts < cutoffMs;
+                const isResolvedOil = doc.id.startsWith('sys_oil_') && wasteOilVolume < 22 && projectedWasteOil <= 30;
+
+                if (isOld || isResolvedOil) {
+                    deletions.push(doc.ref.delete());
+                    localStorage.removeItem(`sys_sent_${doc.id}`);
+                }
+            });
+
+            if (deletions.length > 0) await Promise.allSettled(deletions);
+        } catch (cleanErr) {
+            console.warn('SystemBriefing cleanup error:', cleanErr);
+        }
+    }
 
     const sendOnce = async (docId, text) => {
         const cacheKey = `sys_sent_${docId}`;
@@ -141,10 +153,10 @@ window.runSystemBriefings = async ({
         return `• ${time ? `${time} — ` : ''}**${reg}**${j.paket ? ` (${j.paket})` : ''}`;
     };
 
-    // 1. MORGONBRIEFING (efter kl. 06:00)
+    // 1. MORGONBRIEFING (efter valt klockslag)
     if (cfg.types.morning && hour >= (cfg.schedule?.morningHour ?? 6)) {
         const todaysBooked = allJobs
-            .filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(today))
+            .filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && normalizeJobDate(j.datum) === today)
             .sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
 
         if (todaysBooked.length > 0) {
@@ -180,10 +192,10 @@ window.runSystemBriefings = async ({
         }
     }
 
-    // 3. GLÖMDA JOBB IDAG (efter kl. 20:00, endast om dagens datum har kvar BOKAD)
+    // 3. GLÖMDA JOBB IDAG (efter valt klockslag, endast om dagens datum har kvar BOKAD)
     if (cfg.types.forgotten && hour >= (cfg.schedule?.forgottenHour ?? 20)) {
         const forgottenToday = allJobs.filter(
-            j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(today)
+            j => String(j.status || '').toUpperCase() === 'BOKAD' && normalizeJobDate(j.datum) === today
         );
         if (forgottenToday.length > 0) {
             const regs = forgottenToday.map(j => (j.regnr || 'Okänd').toUpperCase()).join(', ');
@@ -194,10 +206,10 @@ window.runSystemBriefings = async ({
         }
     }
 
-    // 4. MORGONDAGENS FÖRBEREDELSE (efter kl. 17:00, endast om det finns bokade imorgon)
+    // 4. MORGONDAGENS FÖRBEREDELSE (efter valt klockslag, endast om det finns bokade imorgon)
     if (cfg.types.tomorrow && hour >= (cfg.schedule?.tomorrowHour ?? 17)) {
         const tomorrowBooked = allJobs
-            .filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(tomorrow))
+            .filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && normalizeJobDate(j.datum) === tomorrow)
             .sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
 
         if (tomorrowBooked.length > 0) {
