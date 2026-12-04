@@ -16,7 +16,8 @@ window.DEFAULT_NOTIF_SETTINGS = {
         oilShortage: true,
         return: true,
         missingData: true,
-        monthly: true
+        monthly: true,
+        tasks: true
     }
 };
 
@@ -294,12 +295,133 @@ window.runSystemBriefings = async ({
             `**Månadssummering • ${capMonth}**\n${prevDone.length} slutförda jobb • ${revenue.toLocaleString('sv-SE')} kr i omsättning.`
         );
     }
+
+    // 11. KVARVARANDE ANTECKNINGAR / UPPGIFTER (efter kl. 16:00)
+    if (cfg.types.tasks && hour >= 9) {
+        let rawTasks = Array.isArray(window.dashboardTasks) ? window.dashboardTasks : [];
+        if (!rawTasks.length) {
+            try {
+                const snap = await db.collection('tasks').get();
+                rawTasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            } catch (_) {
+                rawTasks = [];
+            }
+        }
+
+        const openTasks = rawTasks.filter(t => t && !t.done && !t.klar && !t.completed && !t.deleted);
+        if (openTasks.length > 0) {
+            const lines = openTasks.slice(0, 5).map(t => {
+                const label = String(t.text || t.title || t.titel || t.note || 'Anteckning').trim();
+                return `• ${label}`;
+            });
+            await sendOnce(
+                `sys_tasks_${today}`,
+                `**Kvarvarande anteckningar (${openTasks.length})**\n${lines.join('\n')}${openTasks.length > 5 ? `\n+${openTasks.length - 5} till` : ''}`
+            );
+        }
+    }
 };
 
 window.sendTestBriefing = async () => {
     if (!window.db) return;
     await window.db.collection('notes').add({
         text: `**Test-briefing**\nSystemnotiser fungerar! Detta meddelande skickades till System-fliken.`,
+        sender: 'AutoGrid_System',
+        type: 'text',
+        isSystem: true,
+        timestamp: new Date().toISOString()
+    });
+};
+
+window.sendSpecificTestBriefing = async (typeKey, ctx = {}) => {
+    if (!window.db) return;
+    const allJobs = ctx.allJobs || window.allJobs || [];
+    const allLagerItems = ctx.allLagerItems || window.allLagerItems || [];
+    const wasteOilVolume = Number(ctx.wasteOilVolume ?? window.wasteOilVolume ?? 0);
+    const projectedWasteOil = Number(ctx.projectedWasteOil ?? window.projectedWasteOil ?? wasteOilVolume);
+    const upcomingBookedOil = Number(ctx.upcomingBookedOil ?? window.upcomingBookedOil ?? 0);
+
+    const now = new Date();
+    const toLocalDate = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+    const today = toLocalDate(now);
+    const tomorrowDate = new Date(now);
+    tomorrowDate.setDate(now.getDate() + 1);
+    const tomorrow = toLocalDate(tomorrowDate);
+
+    const parsePrice = (val) => {
+        const n = parseFloat(String(val || '0').replace(/[^0-9.,]/g, '').replace(',', '.'));
+        return Number.isNaN(n) ? 0 : n;
+    };
+
+    const formatJobLine = (j) => {
+        const time = j.datum && j.datum.includes('T') ? j.datum.split('T')[1].slice(0, 5) : '';
+        const reg = (j.regnr || 'Saknar regnr').toUpperCase();
+        return `• ${time ? `${time} — ` : ''}**${reg}**${j.paket ? ` (${j.paket})` : ''}`;
+    };
+
+    let body = '';
+
+    if (typeKey === 'morning') {
+        const booked = allJobs
+            .filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(today))
+            .sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
+        body = booked.length
+            ? `**Morgonbriefing**\n${booked.length} ${booked.length === 1 ? 'bil' : 'bilar'} bokade idag:\n${booked.map(formatJobLine).join('\n')}`
+            : `**Morgonbriefing**\nInga bilar bokade idag.`;
+    } else if (typeKey === 'upcoming') {
+        const nextJob = allJobs.find(j => String(j.status || '').toUpperCase() === 'BOKAD' && j.datum);
+        body = nextJob
+            ? `**Nästa bil om 45 min**\n**${(nextJob.regnr || 'ABC123').toUpperCase()}** kl. ${String(nextJob.datum).split('T')[1]?.slice(0, 5) || '09:00'}${nextJob.paket ? ` — ${nextJob.paket}` : ''}`
+            : `**Nästa bil om 45 min**\n**ABC123** kl. 09:00 — Oljebyte`;
+    } else if (typeKey === 'tomorrow') {
+        const booked = allJobs
+            .filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(tomorrow))
+            .sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
+        body = booked.length
+            ? `**Imorgon (${booked.length} bokade)**\n${booked.map(formatJobLine).join('\n')}`
+            : `**Imorgon (0 bokade)**\nInga bilar bokade imorgon ännu.`;
+    } else if (typeKey === 'forgotten') {
+        const forgotten = allJobs.filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(today));
+        const regs = forgotten.length ? forgotten.map(j => (j.regnr || 'Okänd').toUpperCase()).join(', ') : 'ABC123';
+        body = `**Kvar som BOKAD idag**\n${forgotten.length || 1} jobb ej klarmarkerade: ${regs}`;
+    } else if (typeKey === 'invoice') {
+        const toInvoice = allJobs.filter(j => String(j.status || '').toUpperCase() === 'FAKTURERAS');
+        const sum = toInvoice.reduce((s, j) => s + parsePrice(j.kundpris), 0);
+        body = `**Att fakturera**\n${toInvoice.length} jobb väntar på fakturering (${sum.toLocaleString('sv-SE')} kr).`;
+    } else if (typeKey === 'oil') {
+        body = `**Spillolja status**\nUppsamlaren är på ${wasteOilVolume.toFixed(1)} / 30 L (prognos: ${projectedWasteOil.toFixed(1)} L).`;
+    } else if (typeKey === 'oilShortage') {
+        const oilStock = allLagerItems
+            .filter(i => `${i.namn || ''} ${i.artikel || ''} ${i.kategori || ''}`.toLowerCase().includes('olja'))
+            .reduce((sum, i) => sum + Math.max(0, parseFloat(String(i.saldo ?? i.antal ?? 0).replace(',', '.')) || 0), 0);
+        body = `**Oljebrist i lager**\nBokade jobb kräver ${upcomingBookedOil.toFixed(1)} L men lagersaldot är ${oilStock.toFixed(1)} L.`;
+    } else if (typeKey === 'return') {
+        body = `**Kundåterkomst (1 år)**\n1 bil redo för årlig service: ABC123.`;
+    } else if (typeKey === 'missingData') {
+        body = `**Saknar pris eller utgift**\n1 avslutat jobb saknar uppgifter: ABC123.`;
+    } else if (typeKey === 'monthly') {
+        body = `**Månadssummering**\n0 slutförda jobb • 0 kr i omsättning.`;
+    } else if (typeKey === 'tasks') {
+        let rawTasks = Array.isArray(ctx.tasks) ? ctx.tasks : (Array.isArray(window.dashboardTasks) ? window.dashboardTasks : []);
+        if (!rawTasks.length && window.db) {
+            try {
+                const snap = await window.db.collection('tasks').get();
+                rawTasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            } catch (_) {
+                rawTasks = [];
+            }
+        }
+        const openTasks = rawTasks.filter(t => t && !t.done && !t.klar && !t.completed && !t.deleted);
+        if (openTasks.length > 0) {
+            const lines = openTasks.slice(0, 5).map(t => `• ${String(t.text || t.title || t.titel || t.note || 'Anteckning').trim()}`);
+            body = `**Kvarvarande anteckningar (${openTasks.length})**\n${lines.join('\n')}${openTasks.length > 5 ? `\n+${openTasks.length - 5} till` : ''}`;
+        } else {
+            body = `**Kvarvarande anteckningar**\nInga oavklarade anteckningar just nu.`;
+        }
+    }
+
+    await window.db.collection('notes').add({
+        text: `[TEST]\n${body}`,
         sender: 'AutoGrid_System',
         type: 'text',
         isSystem: true,
