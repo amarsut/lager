@@ -2,10 +2,20 @@
 
 window.DEFAULT_NOTIF_SETTINGS = {
     enabled: true,
-    pausedUntil: null, // timestamp i ms
+    pausedUntil: null,
     quietHours: false,
+    quietMode: 'all', // 'all' | 'split'
     quietStart: 21,
     quietEnd: 7,
+    weekdayQuietStart: 21,
+    weekdayQuietEnd: 7,
+    weekendQuietStart: 22,
+    weekendQuietEnd: 8,
+    schedule: {
+        morningHour: 6,
+        tomorrowHour: 17,
+        forgottenHour: 20
+    },
     types: {
         morning: true,
         upcoming: true,
@@ -16,8 +26,7 @@ window.DEFAULT_NOTIF_SETTINGS = {
         oilShortage: true,
         return: true,
         missingData: true,
-        monthly: true,
-        tasks: true
+        monthly: true
     }
 };
 
@@ -27,11 +36,30 @@ window.getNotificationSettings = () => {
         return {
             ...window.DEFAULT_NOTIF_SETTINGS,
             ...saved,
+            schedule: { ...window.DEFAULT_NOTIF_SETTINGS.schedule, ...(saved.schedule || {}) },
             types: { ...window.DEFAULT_NOTIF_SETTINGS.types, ...(saved.types || {}) }
         };
     } catch {
         return window.DEFAULT_NOTIF_SETTINGS;
     }
+};
+
+window.isQuietTimeNow = (cfg, dateObj = new Date()) => {
+    if (!cfg || !cfg.quietHours) return false;
+    const h = dateObj.getHours();
+    const day = dateObj.getDay();
+    const isWeekend = day === 0 || day === 6;
+
+    let start = cfg.quietStart ?? 21;
+    let end = cfg.quietEnd ?? 7;
+
+    if (cfg.quietMode === 'split') {
+        start = isWeekend ? (cfg.weekendQuietStart ?? 22) : (cfg.weekdayQuietStart ?? 21);
+        end = isWeekend ? (cfg.weekendQuietEnd ?? 8) : (cfg.weekdayQuietEnd ?? 7);
+    }
+
+    if (start === end) return false;
+    return start > end ? (h >= start || h < end) : (h >= start && h < end);
 };
 
 window.runSystemBriefings = async ({
@@ -47,14 +75,7 @@ window.runSystemBriefings = async ({
     const cfg = window.getNotificationSettings();
     if (!cfg.enabled) return;
     if (cfg.pausedUntil && Date.now() < cfg.pausedUntil) return;
-
-    const nowHour = new Date().getHours();
-    if (cfg.quietHours) {
-        const inQuiet = cfg.quietStart > cfg.quietEnd
-            ? (nowHour >= cfg.quietStart || nowHour < cfg.quietEnd)
-            : (nowHour >= cfg.quietStart && nowHour < cfg.quietEnd);
-        if (inQuiet) return;
-    }
+    if (window.isQuietTimeNow(cfg, new Date())) return;
 
     // STÄDNING: Rensa gamla systemnotiser (> 48h) och inaktuella oljevarningar
     try {
@@ -126,7 +147,7 @@ window.runSystemBriefings = async ({
     };
 
     // 1. MORGONBRIEFING (efter kl. 06:00)
-    if (cfg.types.morning && hour >= 6) {
+    if (cfg.types.morning && hour >= (cfg.schedule?.morningHour ?? 6)) {
         const todaysBooked = allJobs
             .filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(today))
             .sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
@@ -165,7 +186,7 @@ window.runSystemBriefings = async ({
     }
 
     // 3. GLÖMDA JOBB IDAG (efter kl. 20:00, endast om dagens datum har kvar BOKAD)
-    if (cfg.types.forgotten && hour >= 20) {
+    if (cfg.types.forgotten && hour >= (cfg.schedule?.forgottenHour ?? 20)) {
         const forgottenToday = allJobs.filter(
             j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(today)
         );
@@ -179,7 +200,7 @@ window.runSystemBriefings = async ({
     }
 
     // 4. MORGONDAGENS FÖRBEREDELSE (efter kl. 17:00, endast om det finns bokade imorgon)
-    if (cfg.types.tomorrow && hour >= 17) {
+    if (cfg.types.tomorrow && hour >= (cfg.schedule?.tomorrowHour ?? 17)) {
         const tomorrowBooked = allJobs
             .filter(j => String(j.status || '').toUpperCase() === 'BOKAD' && String(j.datum || '').startsWith(tomorrow))
             .sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
