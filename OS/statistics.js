@@ -49,7 +49,14 @@ window.StatisticsView = ({ allJobs, onSelectJob }) => {
     const [selectedYear, setSelectedYear] = React.useState(currentYear);
     const [selectedMonth, setSelectedMonth] = React.useState(currentMonthIdx);
     const [brandMap, setBrandMap] = React.useState({});
-    const [hoveredMonth, setHoveredMonth] = React.useState(null);
+    const [privacyLocal, setPrivacyLocal] = React.useState(() => document.documentElement.classList.contains('privacy-mode'));
+
+    const togglePrivacy = React.useCallback(() => {
+        const next = !privacyLocal;
+        setPrivacyLocal(next);
+        localStorage.setItem('sys_privacy_mode', String(next));
+        document.documentElement.classList.toggle('privacy-mode', next);
+    }, [privacyLocal]);
 
     React.useEffect(() => {
         if (window.db) {
@@ -195,15 +202,31 @@ window.StatisticsView = ({ allJobs, onSelectJob }) => {
                     </div>
                 </div>
 
-                <div className="flex items-center bg-white/80 dark:bg-[#121826]/80 p-1.5 rounded-xl sm:rounded-2xl border border-zinc-200/50 dark:border-white/5 backdrop-blur-md overflow-x-auto [&::-webkit-scrollbar]:hidden shadow-sm shrink-0">
-                    {stats.availableYears.map(year => (
-                        <button 
-                            key={year} onClick={() => { setSelectedYear(year); setSelectedMonth(currentMonthIdx); }}
-                            className={`py-2 px-4 sm:px-5 text-[11px] sm:text-[12px] font-black uppercase tracking-widest rounded-lg sm:rounded-xl transition-all whitespace-nowrap ${selectedYear === year ? 'bg-zinc-100 dark:bg-[#1f2940] text-orange-500 shadow-sm' : 'text-zinc-400 hover:text-zinc-900 dark:hover:text-white'}`}
-                        >
-                            {year}
-                        </button>
-                    ))}
+                <div className="flex items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={togglePrivacy}
+                        className={`py-2 px-3.5 rounded-xl sm:rounded-2xl border text-[11px] font-black uppercase tracking-widest transition-all flex items-center gap-1.5 shadow-sm ${
+                            privacyLocal
+                                ? 'bg-orange-500 text-white border-orange-500'
+                                : 'bg-white/80 dark:bg-[#121826]/80 text-zinc-600 dark:text-zinc-300 border-zinc-200/50 dark:border-white/5 hover:text-orange-500'
+                        }`}
+                        title="Dölj eller visa känslig information"
+                    >
+                        <SafeIcon name={privacyLocal ? "eye-off" : "eye"} size={14} />
+                        <span className="hidden sm:inline">{privacyLocal ? 'Dold' : 'Sekretess'}</span>
+                    </button>
+
+                    <div className="flex items-center bg-white/80 dark:bg-[#121826]/80 p-1.5 rounded-xl sm:rounded-2xl border border-zinc-200/50 dark:border-white/5 backdrop-blur-md overflow-x-auto [&::-webkit-scrollbar]:hidden shadow-sm">
+                        {stats.availableYears.map(year => (
+                            <button 
+                                key={year} onClick={() => { setSelectedYear(year); setSelectedMonth(currentMonthIdx); }}
+                                className={`py-2 px-4 sm:px-5 text-[11px] sm:text-[12px] font-black uppercase tracking-widest rounded-lg sm:rounded-xl transition-all whitespace-nowrap ${selectedYear === year ? 'bg-zinc-100 dark:bg-[#1f2940] text-orange-500 shadow-sm' : 'text-zinc-400 hover:text-zinc-900 dark:hover:text-white'}`}
+                            >
+                                {year}
+                            </button>
+                        ))}
+                    </div>
                 </div>
             </div>
 
@@ -221,8 +244,8 @@ window.StatisticsView = ({ allJobs, onSelectJob }) => {
                             </span>
                         )}
                     </div>
-                    <div className="text-2xl sm:text-3xl font-light tracking-tighter text-zinc-900 dark:text-white relative z-10">
-                        {stats.actualRevenue.toLocaleString()} <span className="text-[10px] sm:text-[12px] font-bold text-zinc-400 uppercase tracking-widest">kr</span>
+                    <div className="text-2xl sm:text-3xl font-light tracking-tighter text-zinc-900 dark:text-white relative z-10 tabular-nums sensitive-data">
+                        {stats.actualRevenue.toLocaleString('sv-SE')} <span className="text-[10px] sm:text-[12px] font-bold text-zinc-400 uppercase tracking-widest">kr</span>
                     </div>
                 </div>
 
@@ -231,8 +254,8 @@ window.StatisticsView = ({ allJobs, onSelectJob }) => {
                     <div className="text-[10px] sm:text-[11px] font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-2 mb-2 sm:mb-3 relative z-10">
                         <SafeIcon name="shopping-bag" size={14} className="text-orange-500" /> Snittvärde / Jobb
                     </div>
-                    <div className="text-2xl sm:text-3xl font-light tracking-tighter text-zinc-900 dark:text-white relative z-10">
-                        {Math.round(stats.avgPrice).toLocaleString()} <span className="text-[10px] sm:text-[12px] font-bold text-zinc-400 uppercase tracking-widest">kr</span>
+                    <div className="text-2xl sm:text-3xl font-light tracking-tighter text-zinc-900 dark:text-white relative z-10 tabular-nums sensitive-data">
+                        {Math.round(stats.avgPrice).toLocaleString('sv-SE')} <span className="text-[10px] sm:text-[12px] font-bold text-zinc-400 uppercase tracking-widest">kr</span>
                     </div>
                 </div>
 
@@ -254,8 +277,8 @@ window.StatisticsView = ({ allJobs, onSelectJob }) => {
                     <div className="text-[10px] sm:text-[11px] font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-2 mb-2 sm:mb-3 relative z-10">
                         <SafeIcon name="layers" size={14} className="text-violet-500" /> Pågående & Inbokat
                     </div>
-                    <div className="text-2xl sm:text-3xl font-light tracking-tighter text-zinc-900 dark:text-white relative z-10">
-                        {stats.pipeline.offererat.toLocaleString()} <span className="text-[10px] sm:text-[12px] font-bold text-zinc-400 uppercase tracking-widest">kr</span>
+                    <div className="text-2xl sm:text-3xl font-light tracking-tighter text-zinc-900 dark:text-white relative z-10 tabular-nums sensitive-data">
+                        {stats.pipeline.offererat.toLocaleString('sv-SE')} <span className="text-[10px] sm:text-[12px] font-bold text-zinc-400 uppercase tracking-widest">kr</span>
                     </div>
                     <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-zinc-100 dark:bg-white/5 flex opacity-60 group-hover:opacity-100 transition-opacity">
                         <div className="h-full bg-violet-500" style={{ width: `${stats.totalBookedValue > 0 ? (stats.pipeline.offererat/stats.totalBookedValue)*100 : 0}%` }}></div>
@@ -355,12 +378,12 @@ window.StatisticsView = ({ allJobs, onSelectJob }) => {
                         </div>
                         <div className="flex items-center gap-5 sm:gap-6 bg-white dark:bg-[#182032] p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-zinc-200/50 dark:border-white/5 shadow-sm">
                             <div className="flex flex-col">
-                                <span className="text-[16px] sm:text-[20px] font-black text-emerald-600 dark:text-emerald-400 leading-none mb-1">{activeMonthActual > 0 ? activeMonthActual.toLocaleString() : '0'} <span className="text-[10px] font-sans text-zinc-500">kr</span></span>
+                                <span className="text-[16px] sm:text-[20px] font-black text-emerald-600 dark:text-emerald-400 leading-none mb-1 tabular-nums sensitive-data">{activeMonthActual > 0 ? activeMonthActual.toLocaleString('sv-SE') : '0'} <span className="text-[10px] font-sans text-zinc-500">kr</span></span>
                                 <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-zinc-400">Fakturerat</span>
                             </div>
                             <div className="w-px h-8 bg-zinc-200 dark:bg-white/10"></div>
                             <div className="flex flex-col">
-                                <span className="text-[16px] sm:text-[20px] font-bold text-orange-500 dark:text-orange-400 leading-none mb-1">{activeMonthBooked > 0 ? activeMonthBooked.toLocaleString() : '0'} <span className="text-[10px] font-sans text-zinc-500">kr</span></span>
+                                <span className="text-[16px] sm:text-[20px] font-bold text-orange-500 dark:text-orange-400 leading-none mb-1 tabular-nums sensitive-data">{activeMonthBooked > 0 ? activeMonthBooked.toLocaleString('sv-SE') : '0'} <span className="text-[10px] font-sans text-zinc-500">kr</span></span>
                                 <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-zinc-400">Inbokat</span>
                             </div>
                         </div>
@@ -395,16 +418,16 @@ window.StatisticsView = ({ allJobs, onSelectJob }) => {
                                                     <span className="text-[8px] sm:text-[9px] font-bold uppercase tracking-widest text-zinc-500">{months[d.getMonth()]}</span>
                                                 </div>
                                                 <div className="min-w-0 flex flex-col gap-0.5">
-                                                    <div className="text-[12px] sm:text-[13px] font-bold text-zinc-900 dark:text-white truncate">{job.kundnamn}</div>
+                                                    <div className="text-[12px] sm:text-[13px] font-bold text-zinc-900 dark:text-white truncate sensitive-data">{job.kundnamn}</div>
                                                     <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate flex items-center gap-1.5">
-                                                        <span className="font-mono text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-white/5 px-1 rounded">{job.regnr || '-'}</span>
+                                                        <span className="font-mono text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-white/5 px-1 rounded sensitive-data">{job.regnr || '-'}</span>
                                                         {job.paket === 'Oljebyte' && job.oljevolym ? `Oljebyte ${job.oljevolym}l` : (job.paket || 'Standard')}
                                                     </div>
                                                 </div>
                                             </div>
                                             <div className="flex flex-col items-end shrink-0 gap-1.5">
-                                                <div className="text-[13px] sm:text-[15px] font-black text-zinc-900 dark:text-white leading-none">
-                                                    {price > 0 ? price.toLocaleString() : '-'} <span className="text-[9px] font-bold text-zinc-400">kr</span>
+                                                <div className="text-[13px] sm:text-[15px] font-black text-zinc-900 dark:text-white leading-none tabular-nums sensitive-data">
+                                                    {price > 0 ? price.toLocaleString('sv-SE') : '-'} <span className="text-[9px] font-bold text-zinc-400">kr</span>
                                                 </div>
                                                 <span className={`px-2 py-0.5 text-[8px] sm:text-[9px] font-bold uppercase tracking-widest rounded-md border shadow-sm ${isDone ? 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20' : 'bg-orange-50 text-orange-600 border-orange-200 dark:bg-orange-500/10 dark:text-orange-400 dark:border-orange-500/20'}`}>
                                                     {job.status || 'BOKAD'}
@@ -435,12 +458,12 @@ window.StatisticsView = ({ allJobs, onSelectJob }) => {
                             return (
                                 <div key={name} className="group">
                                     <div className="flex justify-between items-end mb-1.5">
-                                        <div className="flex items-center gap-2 min-w-0 pr-2">
-                                            <div className="text-[10px] sm:text-[11px] font-black text-zinc-400 w-4">{index + 1}.</div>
-                                            <div className="text-[11px] sm:text-[13px] font-bold text-zinc-800 dark:text-zinc-200 truncate group-hover:text-blue-500 transition-colors">{name}</div>
+                                            <div className="flex items-center gap-2 min-w-0 pr-2">
+                                                <div className="text-[10px] sm:text-[11px] font-black text-zinc-400 w-4">{index + 1}.</div>
+                                                <div className="text-[11px] sm:text-[13px] font-bold text-zinc-800 dark:text-zinc-200 truncate group-hover:text-blue-500 transition-colors sensitive-data">{name}</div>
+                                            </div>
+                                            <div className="text-[11px] sm:text-[13px] font-mono font-bold text-zinc-900 dark:text-white shrink-0 tabular-nums sensitive-data">{revenue.toLocaleString('sv-SE')} <span className="text-[9px] font-sans text-zinc-400">kr</span></div>
                                         </div>
-                                        <div className="text-[11px] sm:text-[13px] font-mono font-bold text-zinc-900 dark:text-white shrink-0">{revenue.toLocaleString()} <span className="text-[9px] font-sans text-zinc-400">kr</span></div>
-                                    </div>
                                     <div className="w-full bg-zinc-100 dark:bg-[#1a2235] h-1.5 rounded-full overflow-hidden">
                                         <div className="bg-gradient-to-r from-blue-600 to-blue-400 h-full transition-all duration-1000 ease-out" style={{ width: `${pct}%` }}></div>
                                     </div>
@@ -497,8 +520,8 @@ window.StatisticsView = ({ allJobs, onSelectJob }) => {
                                         <span className="text-[11px] sm:text-[13px] font-bold text-zinc-800 dark:text-zinc-200 truncate group-hover:text-violet-500 transition-colors">{brand}</span>
                                     </div>
                                     <div className="flex items-center gap-3 shrink-0">
-                                        <span className="text-[11px] sm:text-[13px] font-mono font-bold text-zinc-900 dark:text-white">{revenue.toLocaleString()} <span className="text-[9px] font-sans text-zinc-400">kr</span></span>
-                                        <span className="text-[9px] sm:text-[10px] font-black text-violet-500 w-7 text-right">{pct}%</span>
+                                        <span className="text-[11px] sm:text-[13px] font-mono font-bold text-zinc-900 dark:text-white tabular-nums sensitive-data">{revenue.toLocaleString('sv-SE')} <span className="text-[9px] font-sans text-zinc-400">kr</span></span>
+                                        <span className="text-[9px] sm:text-[10px] font-black text-violet-500 w-7 text-right tabular-nums">{pct}%</span>
                                     </div>
                                 </div>
                             );
