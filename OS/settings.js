@@ -92,6 +92,7 @@ window.SettingsView = React.memo(({
     const [isCompact, setIsCompact] = React.useState(() => localStorage.getItem('autogrid_table_density') === 'compact');
     const [cacheCleared, setCacheCleared] = React.useState(false);
     const [testSent, setTestSent] = React.useState(false);
+    const [testType, setTestType] = React.useState('morning');
     const [manualWasteOil, setManualWasteOil] = React.useState('');
     const [wasteSaved, setWasteSaved] = React.useState(false);
 
@@ -123,8 +124,9 @@ window.SettingsView = React.memo(({
         { key: 'oil', label: 'Spillolja (22/27 L & prognos)' },
         { key: 'oilShortage', label: 'Oljebrist i lager' },
         { key: 'return', label: 'Kundåterkomst (1 år)' },
-        { key: 'missingData', label: 'Saknad prisuppgift / utgift' },
-        { key: 'monthly', label: 'Månadssummering (den 1:a)' }
+        { key: 'missingData', label: 'Saknar prisuppgift / utgift' },
+        { key: 'monthly', label: 'Månadssummering (den 1:a)' },
+        { key: 'tasks', label: 'Kvarvarande anteckningar (16:00)' }
     ];
 
     const activeNotifCount = notifList.filter(i => notifCfg.types[i.key] !== false).length;
@@ -318,27 +320,42 @@ window.SettingsView = React.memo(({
                         </>
                     )}
 
-                    {/* Testknapp */}
-                    <SettingRow
-                        label="Testa System-briefing"
-                        description="Skickar en testnotis till System-fliken för att verifiera push."
-                        icon="send"
-                        right={
+                    {/* Testknapp + väljare för specifik notistyp */}
+                    <div className="px-4 py-3.5 sm:px-5 sm:py-4 space-y-3">
+                        <div className="flex items-center gap-3.5">
+                            <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-500 dark:text-zinc-400 flex items-center justify-center shrink-0">
+                                <SafeIcon name="send" size={17} />
+                            </div>
+                            <div className="min-w-0">
+                                <div className="text-[13px] font-semibold text-zinc-900 dark:text-white leading-snug">Testa specifik notis</div>
+                                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug mt-0.5">Skickar vald notis med aktuell data till System-fliken.</div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 pl-12">
+                            <select
+                                value={testType}
+                                onChange={(e) => setTestType(e.target.value)}
+                                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 text-[12px] font-semibold text-zinc-900 dark:text-white outline-none focus:border-orange-500 cursor-pointer"
+                            >
+                                {notifList.map(item => (
+                                    <option key={item.key} value={item.key}>{item.label}</option>
+                                ))}
+                            </select>
                             <button
                                 type="button"
                                 onClick={async () => {
-                                    if (!window.sendTestBriefing) return;
-                                    await window.sendTestBriefing();
+                                    if (!window.sendSpecificTestBriefing) return;
+                                    await window.sendSpecificTestBriefing(testType, { wasteOilVolume, upcomingBookedOil });
                                     setTestSent(true);
-                                    setTimeout(() => setTestSent(false), 3000);
+                                    setTimeout(() => setTestSent(false), 2500);
                                 }}
                                 className={`px-3.5 py-2 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1.5 active:scale-95 shrink-0 ${testSent ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400' : 'bg-orange-500 hover:bg-orange-600 text-white'}`}
                             >
                                 <SafeIcon name={testSent ? "check" : "send"} size={13} />
-                                {testSent ? "Skickad" : "Skicka test"}
+                                {testSent ? "Skickad" : "Testa"}
                             </button>
-                        }
-                    />
+                        </div>
+                    </div>
                 </div>
             );
         }
