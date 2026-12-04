@@ -842,7 +842,7 @@ const App = () => {
 
     const filteredJobs = useMemo(() => {
         let result = allJobs.filter(job => {
-            const q = debouncedSearch.toLowerCase(); // ÄNDRAD FRÅN globalSearch TILL debouncedSearch
+            const q = debouncedSearch.toLowerCase();
             const matchesGlobal = (job.regnr || '').toLowerCase().includes(q) || (job.kundnamn || '').toLowerCase().includes(q);
             if (activeFilter === 'EJ BOKAD') return matchesGlobal && !job.datum;
             const matchesStatus = activeFilter === 'ALLA' || (job.status || '').toUpperCase() === activeFilter;
@@ -853,7 +853,7 @@ const App = () => {
             return activeFilter === 'BOKAD' ? a.datum.localeCompare(b.datum) : b.datum.localeCompare(a.datum);
         });
         return result;
-    }, [globalSearch, activeFilter, allJobs]);
+    }, [debouncedSearch, activeFilter, allJobs]);
 
     if (loading) return <SplashScreen />;
     if (!user) return <LoginScreen />;
