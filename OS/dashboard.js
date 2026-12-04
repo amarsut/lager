@@ -944,7 +944,9 @@ window.DashboardWidgets = React.memo(({ allJobs, setView, activeFilter, setActiv
         if (!window.db) return;
         
         const unsubTasks = window.db.collection("tasks").orderBy("createdAt", "asc").limit(50).onSnapshot(snap => {
-            setTasks(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+            const list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setTasks(list);
+            window.dashboardTasks = list;
         });
 
         const unsubLager = window.db.collection("lager").onSnapshot(snap => {
