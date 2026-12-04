@@ -87,7 +87,7 @@ window.SettingsView = React.memo(({
 }) => {
     const [activeSection, setActiveSection] = React.useState('notifications');
     const [mobileOpen, setMobileOpen] = React.useState(null);
-    const [openSub, setOpenSub] = React.useState({ notifTypes: false, oilHistory: false });
+    const [openSub, setOpenSub] = React.useState({ notifTypes: false, scheduleTimes: false, oilHistory: false });
 
     const [isCompact, setIsCompact] = React.useState(() => localStorage.getItem('autogrid_table_density') === 'compact');
     const [cacheCleared, setCacheCleared] = React.useState(false);
@@ -99,12 +99,32 @@ window.SettingsView = React.memo(({
     const [notifCfg, setNotifCfg] = React.useState(() =>
         window.getNotificationSettings
             ? window.getNotificationSettings()
-            : { enabled: true, pausedUntil: null, quietHours: false, quietStart: 21, quietEnd: 7, types: {} }
+            : {
+                enabled: true,
+                pausedUntil: null,
+                quietHours: false,
+                quietMode: 'all',
+                quietStart: 21,
+                quietEnd: 7,
+                weekdayQuietStart: 21,
+                weekdayQuietEnd: 7,
+                weekendQuietStart: 22,
+                weekendQuietEnd: 8,
+                schedule: { morningHour: 6, tomorrowHour: 17, forgottenHour: 20 },
+                types: {}
+            }
     );
 
     const saveNotifCfg = (next) => {
         setNotifCfg(next);
         localStorage.setItem('autogrid_notif_settings', JSON.stringify(next));
+    };
+
+    const setScheduleHour = (key, val) => {
+        saveNotifCfg({
+            ...notifCfg,
+            schedule: { ...(notifCfg.schedule || {}), [key]: Number(val) }
+        });
     };
 
     const toggleNotifType = (key) => {
@@ -259,36 +279,132 @@ window.SettingsView = React.memo(({
                                 </div>
                             </div>
 
-                            {/* Tysta timmar + tids-dropdowns */}
+                            {/* Tysta timmar: enhetlig eller vardag/helg */}
                             <div>
                                 <SettingRow
                                     label="Tysta timmar"
-                                    description={`Inga systemnotiser kl. ${String(notifCfg.quietStart).padStart(2, '0')}:00–${String(notifCfg.quietEnd).padStart(2, '0')}:00`}
+                                    description={
+                                        notifCfg.quietMode === 'split'
+                                            ? `Vardag ${String(notifCfg.weekdayQuietStart ?? 21).padStart(2, '0')}:00–${String(notifCfg.weekdayQuietEnd ?? 7).padStart(2, '0')}:00 • Helg ${String(notifCfg.weekendQuietStart ?? 22).padStart(2, '0')}:00–${String(notifCfg.weekendQuietEnd ?? 8).padStart(2, '0')}:00`
+                                            : `Inga systemnotiser kl. ${String(notifCfg.quietStart ?? 21).padStart(2, '0')}:00–${String(notifCfg.quietEnd ?? 7).padStart(2, '0')}:00`
+                                    }
                                     icon="moon"
                                     active={notifCfg.quietHours}
                                     onChange={(val) => saveNotifCfg({ ...notifCfg, quietHours: val })}
                                 />
                                 {notifCfg.quietHours && (
-                                    <div className="px-4 pb-4 sm:px-5 pl-16 sm:pl-[68px] flex flex-wrap items-center gap-2 text-[12px]">
-                                        <span className="text-zinc-500 dark:text-zinc-400">Från</span>
-                                        <select
-                                            value={notifCfg.quietStart}
-                                            onChange={(e) => saveNotifCfg({ ...notifCfg, quietStart: Number(e.target.value) })}
-                                            className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 font-semibold text-zinc-800 dark:text-white outline-none focus:border-orange-500"
-                                        >
-                                            {hoursOptions.map(h => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
-                                        </select>
-                                        <span className="text-zinc-500 dark:text-zinc-400">till</span>
-                                        <select
-                                            value={notifCfg.quietEnd}
-                                            onChange={(e) => saveNotifCfg({ ...notifCfg, quietEnd: Number(e.target.value) })}
-                                            className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 font-semibold text-zinc-800 dark:text-white outline-none focus:border-orange-500"
-                                        >
-                                            {hoursOptions.map(h => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
-                                        </select>
+                                    <div className="px-4 pb-4 sm:px-5 pl-12 sm:pl-16 space-y-3 text-[12px]">
+                                        <div className="inline-flex rounded-lg bg-zinc-100 dark:bg-white/5 p-0.5 border border-zinc-200/70 dark:border-white/10">
+                                            {[
+                                                { id: 'all', label: 'Alla dagar' },
+                                                { id: 'split', label: 'Vardag & Helg' }
+                                            ].map(m => (
+                                                <button
+                                                    key={m.id}
+                                                    type="button"
+                                                    onClick={() => saveNotifCfg({ ...notifCfg, quietMode: m.id })}
+                                                    className={`px-3 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                                                        (notifCfg.quietMode || 'all') === m.id
+                                                            ? 'bg-white dark:bg-[#182032] text-orange-600 dark:text-orange-400 shadow-2xs'
+                                                            : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-white'
+                                                    }`}
+                                                >
+                                                    {m.label}
+                                                </button>
+                                            ))}
+                                        </div>
+
+                                        {(notifCfg.quietMode || 'all') === 'all' ? (
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="text-zinc-500 dark:text-zinc-400 w-16">Alla dagar</span>
+                                                <select
+                                                    value={notifCfg.quietStart ?? 21}
+                                                    onChange={(e) => saveNotifCfg({ ...notifCfg, quietStart: Number(e.target.value) })}
+                                                    className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 font-semibold text-zinc-800 dark:text-white outline-none focus:border-orange-500"
+                                                >
+                                                    {hoursOptions.map(h => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+                                                </select>
+                                                <span className="text-zinc-500 dark:text-zinc-400">–</span>
+                                                <select
+                                                    value={notifCfg.quietEnd ?? 7}
+                                                    onChange={(e) => saveNotifCfg({ ...notifCfg, quietEnd: Number(e.target.value) })}
+                                                    className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 font-semibold text-zinc-800 dark:text-white outline-none focus:border-orange-500"
+                                                >
+                                                    {hoursOptions.map(h => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+                                                </select>
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-2">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="text-zinc-500 dark:text-zinc-400 w-16">Vardagar</span>
+                                                    <select
+                                                        value={notifCfg.weekdayQuietStart ?? 21}
+                                                        onChange={(e) => saveNotifCfg({ ...notifCfg, weekdayQuietStart: Number(e.target.value) })}
+                                                        className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 font-semibold text-zinc-800 dark:text-white outline-none focus:border-orange-500"
+                                                    >
+                                                        {hoursOptions.map(h => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+                                                    </select>
+                                                    <span className="text-zinc-500 dark:text-zinc-400">–</span>
+                                                    <select
+                                                        value={notifCfg.weekdayQuietEnd ?? 7}
+                                                        onChange={(e) => saveNotifCfg({ ...notifCfg, weekdayQuietEnd: Number(e.target.value) })}
+                                                        className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 font-semibold text-zinc-800 dark:text-white outline-none focus:border-orange-500"
+                                                    >
+                                                        {hoursOptions.map(h => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+                                                    </select>
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="text-zinc-500 dark:text-zinc-400 w-16">Helg</span>
+                                                    <select
+                                                        value={notifCfg.weekendQuietStart ?? 22}
+                                                        onChange={(e) => saveNotifCfg({ ...notifCfg, weekendQuietStart: Number(e.target.value) })}
+                                                        className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 font-semibold text-zinc-800 dark:text-white outline-none focus:border-orange-500"
+                                                    >
+                                                        {hoursOptions.map(h => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+                                                    </select>
+                                                    <span className="text-zinc-500 dark:text-zinc-400">–</span>
+                                                    <select
+                                                        value={notifCfg.weekendQuietEnd ?? 8}
+                                                        onChange={(e) => saveNotifCfg({ ...notifCfg, weekendQuietEnd: Number(e.target.value) })}
+                                                        className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 font-semibold text-zinc-800 dark:text-white outline-none focus:border-orange-500"
+                                                    >
+                                                        {hoursOptions.map(h => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>
+
+                            {/* Fällbar dropdown för anpassningsbara briefingtider */}
+                            <SubDropdown
+                                label="Briefingtider"
+                                subtitle="Ställ in klockslag för morgon, förberedelse och kvällskoll."
+                                icon="clock"
+                                badge={`${String(notifCfg.schedule?.morningHour ?? 6).padStart(2, '0')}:00 • ${String(notifCfg.schedule?.tomorrowHour ?? 17).padStart(2, '0')}:00 • ${String(notifCfg.schedule?.forgottenHour ?? 20).padStart(2, '0')}:00`}
+                                isOpen={openSub.scheduleTimes}
+                                onToggle={() => setOpenSub(p => ({ ...p, scheduleTimes: !p.scheduleTimes }))}
+                            >
+                                <div className="divide-y divide-zinc-200/70 dark:divide-white/5 pt-1 text-[12.5px]">
+                                    {[
+                                        { key: 'morningHour', label: 'Morgonbriefing', def: 6 },
+                                        { key: 'tomorrowHour', label: 'Morgondagens förberedelse', def: 17 },
+                                        { key: 'forgottenHour', label: 'Glömda jobb (kvällskoll)', def: 20 }
+                                    ].map(row => (
+                                        <div key={row.key} className="py-2.5 flex items-center justify-between gap-3">
+                                            <span className="font-medium text-zinc-700 dark:text-zinc-200">{row.label}</span>
+                                            <select
+                                                value={notifCfg.schedule?.[row.key] ?? row.def}
+                                                onChange={(e) => setScheduleHour(row.key, e.target.value)}
+                                                className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#0f1522] border border-zinc-200 dark:border-white/10 font-semibold text-zinc-900 dark:text-white outline-none focus:border-orange-500"
+                                            >
+                                                {hoursOptions.map(h => <option key={h} value={h}>Från {String(h).padStart(2, '0')}:00</option>)}
+                                            </select>
+                                        </div>
+                                    ))}
+                                </div>
+                            </SubDropdown>
 
                             {/* Dropdown för individuella notiser */}
                             <SubDropdown
