@@ -491,8 +491,10 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
     const [menuOpen, setMenuOpen] = React.useState(false);
     const [copied, setCopied] = React.useState(false);
     const [confirmKlar, setConfirmKlar] = React.useState(false);
-    const [showPriceDetails, setShowPriceDetails] = React.useState(false); // Nytt state för pris-info
-    
+    const [showPriceDetails, setShowPriceDetails] = React.useState(false);
+    const [expanded, setExpanded] = React.useState(false);
+    const [optimisticStatus, setOptimisticStatus] = React.useState(null);
+
     const [displayModel, setDisplayModel] = React.useState(job.bilmodell || '');
     const [displayVin, setDisplayVin] = React.useState(job.vin || '');
     const [copiedVin, setCopiedVin] = React.useState(false);
@@ -513,16 +515,40 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
         return () => unsubscribe();
     }, [job.regnr, job.bilmodell, job.vin]);
 
+    React.useEffect(() => {
+        setOptimisticStatus(null);
+        setConfirmKlar(false);
+    }, [job.id, job.status]);
+
+    const effectiveStatus = optimisticStatus || job.status;
     const isWaiting = !job.datum;
     const dateString = formatDate(job.datum);
     const isUrgentDate = ['IDAG', 'IMORGON'].includes(dateString);
-    const isDone = ['KLAR', 'FAKTURERAS'].includes(job.status);
+    const isDone = ['KLAR', 'FAKTURERAS'].includes(effectiveStatus);
 
     const vehicleDisplay = job.regnr || job.bilmodell || '-';
     const isReg = vehicleDisplay.length <= 8 && /\d/.test(vehicleDisplay);
     const price = parseInt(job.kundpris) || 0;
     const paid = parseInt(job.betaltBelopp) || 0;
     const remaining = Math.max(0, price - paid);
+    const cleanComment = stripHtml(job.kommentar || '').trim();
+    const hasExpenses = Array.isArray(job.utgifter) && job.utgifter.some(u => u && (u.namn || Number(u.kostnad) > 0));
+    const hasPartPayments = Array.isArray(job.delbetalningar) && job.delbetalningar.some(p => p && (p.desc || Number(p.amount) > 0));
+    const hasExtraDetails = Boolean(cleanComment || hasExpenses || hasPartPayments);
+
+    const handleMarkKlar = React.useCallback((e) => {
+        e.stopPropagation();
+        if (!confirmKlar) {
+            setConfirmKlar(true);
+            setTimeout(() => setConfirmKlar(false), 3000);
+            return;
+        }
+        setOptimisticStatus('KLAR');
+        setConfirmKlar(false);
+        if (window.db && job.id) {
+            window.db.collection("jobs").doc(job.id).update({ status: 'KLAR' });
+        }
+    }, [confirmKlar, job.id]);
 
     const handleCopy = React.useCallback((e) => {
         e.stopPropagation();
@@ -552,26 +578,25 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
     return (
         <div
             onClick={handleCardClick}
-            // ÄNDRING HÄR: border-zinc-300 ger en skarpare linje, shadow-[0_4px_14px_rgba(0,0,0,0.1)] ger en tajtare skugga som lyfter kortet. Ökade även marginalen från mb-3.5 till mb-4 för lite mer luft.
-            className={`w-full relative active:scale-[0.98] transition-all duration-200 overflow-hidden mb-4 group cursor-pointer border rounded-xl bg-white dark:bg-[#1e293b] flex flex-col
-                ${isUrgentDate ? 'border-orange-400 dark:border-orange-500/50 shadow-[0_4px_14px_rgba(249,115,22,0.2)]' : 
+            className={`w-full relative active:scale-[0.98] transition-all duration-150 overflow-hidden mb-3 group cursor-pointer border rounded-xl bg-white dark:bg-[#1e293b] flex flex-col select-none
+                ${isUrgentDate && !isDone ? 'border-orange-400 dark:border-orange-500/50 shadow-[0_4px_14px_rgba(249,115,22,0.2)]' : 
                   'border-zinc-300 dark:border-white/10 shadow-[0_4px_14px_rgba(0,0,0,0.1)] dark:shadow-[0_8px_30px_rgba(0,0,0,0.4)]'}
             `}
         >
-            <div className="p-3.5 relative z-10 flex flex-col">
+            <div className="p-3 relative z-10 flex flex-col">
                 
                 {/* IDENTITET: Kund, Modell, Ch.nr & Status */}
-                <div className="flex justify-between items-start mb-3">
+                <div className="flex justify-between items-start mb-2.5">
                     
                     {/* VÄNSTER SIDA AV IDENTITET: Avatar, Kundnamn, Chnr */}
-                    <div className="flex items-start gap-3 min-w-0 pr-2 flex-1">
+                    <div className="flex items-start gap-2.5 min-w-0 pr-2 flex-1">
                         <div className="mt-0.5 shrink-0">
                             <window.CustomerAvatar job={job} />
                         </div>
                         
                         <div className="flex flex-col min-w-0 flex-1">
-                            <div className="flex items-center gap-2 min-w-0 flex-1">
-                                <span className="text-[15px] font-bold tracking-tight truncate text-zinc-900 dark:text-white group-hover:text-orange-500 transition-colors shrink-0 max-w-[50%] sensitive-data">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                <span className="text-[14.5px] font-bold tracking-tight truncate text-zinc-900 dark:text-white group-hover:text-orange-500 transition-colors shrink-0 max-w-[50%] sensitive-data">
                                     {job.kundnamn}
                                 </span>
                                 {displayModel && displayModel !== '-' && (
@@ -582,16 +607,29 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                                 )}
                             </div>
                             
-                            {displayVin && displayVin !== '-' && (
-                                <div 
-                                    onClick={handleCopyVin}
-                                    className={`flex items-center gap-1.5 text-[12px] font-medium mt-1 cursor-pointer w-fit transition-colors active:scale-95 ${copiedVin ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400 hover:text-orange-500'}`}
-                                    title="Kopiera Chassinummer"
-                                >
-                                    <window.Icon name={copiedVin ? "check" : "fingerprint"} size={11} className={copiedVin ? "" : "opacity-70"} />
-                                    <span className="uppercase">{copiedVin ? 'KOPIERAT' : displayVin}</span>
-                                </div>
-                            )}
+                            <div className="flex items-center gap-2.5 mt-1 flex-wrap">
+                                {displayVin && displayVin !== '-' && (
+                                    <button
+                                        type="button"
+                                        onClick={handleCopyVin}
+                                        className={`flex items-center gap-1.5 text-[11.5px] font-medium cursor-pointer w-fit transition-colors active:scale-95 no-underline select-none ${copiedVin ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400 hover:text-orange-500'}`}
+                                        title="Kopiera Chassinummer"
+                                    >
+                                        <window.Icon name={copiedVin ? "check" : "fingerprint"} size={11} className={copiedVin ? "" : "opacity-70"} />
+                                        <span className="uppercase">{copiedVin ? 'KOPIERAT' : displayVin}</span>
+                                    </button>
+                                )}
+                                {hasExtraDetails && (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); setExpanded(prev => !prev); }}
+                                        className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-orange-500 transition-colors select-none"
+                                    >
+                                        <window.Icon name={expanded ? "chevron-up" : "chevron-down"} size={11} />
+                                        <span>{expanded ? 'Dölj info' : 'Detaljer'}</span>
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     </div>
                     
@@ -605,12 +643,12 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                         
                         {/* 2. Text-etiketten (BOKAD, KLAR etc) */}
                         <div className="flex items-center">
-                            <window.Badge status={job.status} />
+                            <window.Badge status={effectiveStatus} />
                         </div>
 
                         {/* 3. Lodräta prickar - Finjusterad höjd med mt-[1px] */}
                         <div className="relative ml-0.5">
-                            <button onClick={handleMenuToggle} className="w-6 h-6 flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors hover:bg-zinc-100 dark:hover:bg-white/10 rounded-md active:scale-90 -mr-1 mt-[1px]">
+                            <button type="button" onClick={handleMenuToggle} className="w-6 h-6 flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors hover:bg-zinc-100 dark:hover:bg-white/10 rounded-md active:scale-90 -mr-1 mt-[1px]">
                                 <window.Icon name="more-vertical" size={18} />
                             </button>
                             
@@ -638,15 +676,17 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                                     {/* PROFFSIG MENY UTAN DIMNING OCH KLICK-LÄCKAGE */}
                                     <div className="absolute right-0 top-full mt-2 w-52 bg-white dark:bg-[#1e293b] rounded-2xl shadow-2xl border border-zinc-200/80 dark:border-white/10 z-50 p-1.5 overflow-hidden animate-in fade-in zoom-in-95 origin-top-right divide-y divide-zinc-100 dark:divide-white/5">
                                         <div className="py-1 space-y-0.5">
-                                            {job.status !== 'KLAR' && (
+                                            {effectiveStatus !== 'KLAR' && (
                                                 <button 
-                                                    onClick={(e) => { e.stopPropagation(); window.db.collection("jobs").doc(job.id).update({ status: 'KLAR' }); setMenuOpen(false); }} 
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); setOptimisticStatus('KLAR'); window.db.collection("jobs").doc(job.id).update({ status: 'KLAR' }); setMenuOpen(false); }} 
                                                     className="w-full text-left px-3 py-2.5 text-[12px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-200 hover:bg-emerald-50 dark:hover:bg-emerald-500/20 hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center gap-3 rounded-xl transition-all active:scale-[0.98]"
                                                 >
                                                     <window.Icon name="check-circle" size={16} className="text-emerald-500 shrink-0" /> Markera klar
                                                 </button>
                                             )}
                                             <button 
+                                                type="button"
                                                 onClick={(e) => { e.stopPropagation(); setView('NEW_JOB', { job: job }); setMenuOpen(false); }} 
                                                 className="w-full text-left px-3 py-2.5 text-[12px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-200 hover:bg-blue-50 dark:hover:bg-blue-500/20 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-3 rounded-xl transition-all active:scale-[0.98]"
                                             >
@@ -654,6 +694,7 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                                             </button>
                                             {job.regnr && job.regnr !== '-' && (
                                                 <button 
+                                                    type="button"
                                                     onClick={(e) => { e.stopPropagation(); onOpenHistory(job.regnr, job.id, job); setMenuOpen(false); }} 
                                                     className="w-full text-left px-3 py-2.5 text-[12px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-200 hover:bg-orange-50 dark:hover:bg-orange-500/20 hover:text-orange-600 dark:hover:text-orange-400 flex items-center gap-3 rounded-xl transition-all active:scale-[0.98]"
                                                 >
@@ -663,6 +704,7 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                                         </div>
                                         <div className="pt-1 mt-1">
                                             <button 
+                                                type="button"
                                                 onClick={(e) => { e.stopPropagation(); if (confirm("Är du säker på att du vill radera ordern?")) { window.db.collection("jobs").doc(job.id).update({ deleted: true }); } setMenuOpen(false); }} 
                                                 className="w-full text-left px-3 py-2.5 text-[12px] font-bold uppercase tracking-wider text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/20 flex items-center gap-3 rounded-xl transition-all active:scale-[0.98]"
                                             >
@@ -682,25 +724,88 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                         {job.paket === 'Oljebyte' && job.oljevolym ? `Oljebyte ${job.oljevolym}l` : (job.paket || 'Standard')}
                     </span>
                     
-                    {job.kommentar && (
-                        <div className="flex items-start gap-2 text-[11px] text-zinc-700 dark:text-zinc-300 italic bg-zinc-50 dark:bg-[#161f30] p-2.5 rounded-lg border border-zinc-200/80 dark:border-white/5 mt-2">
-                            <window.Icon name="message-square" size={11} className="shrink-0 mt-[1.5px] opacity-50 text-zinc-500" />                            
-                            <span className="line-clamp-2 leading-relaxed">
-                                {stripHtml(job.kommentar)}
+                    {cleanComment && !expanded && (
+                        <div className="flex items-start gap-2 text-[11px] text-zinc-700 dark:text-zinc-300 italic bg-zinc-50 dark:bg-[#161f30] p-2 rounded-lg border border-zinc-200/80 dark:border-white/5 mt-1.5 min-w-0">
+                            <window.Icon name="message-square" size={11} className="shrink-0 mt-[2px] opacity-50 text-zinc-500" />
+                            <span className="line-clamp-2 leading-relaxed break-words min-w-0">
+                                {cleanComment}
                             </span>
+                        </div>
+                    )}
+
+                    {expanded && hasExtraDetails && (
+                        <div
+                            className="mt-1.5 space-y-2 text-[11px] min-w-0"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            {cleanComment && (
+                                <div className="flex items-start gap-2 text-[11px] text-zinc-700 dark:text-zinc-300 italic bg-zinc-50 dark:bg-[#161f30] p-2 rounded-lg border border-zinc-200/80 dark:border-white/5 min-w-0">
+                                    <window.Icon name="message-square" size={11} className="shrink-0 mt-[3px] opacity-60 text-zinc-500 dark:text-zinc-400" />
+                                    <span className="whitespace-pre-wrap leading-relaxed break-words min-w-0 flex-1">
+                                        {cleanComment.split(/(https?:\/\/[^\s]+)/g).map((part, idx) => {
+                                            if (!/^https?:\/\//.test(part)) return <span key={idx}>{part}</span>;
+                                            let hostLabel = part;
+                                            try {
+                                                hostLabel = new URL(part).hostname.replace(/^www\./i, '');
+                                            } catch (e) {}
+                                            return (
+                                                <a
+                                                    key={idx}
+                                                    href={part}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    className="not-italic text-blue-600 dark:text-blue-400 underline underline-offset-2 hover:text-orange-500 transition-colors"
+                                                >
+                                                    {hostLabel}
+                                                </a>
+                                            );
+                                        })}
+                                    </span>
+                                </div>
+                            )}
+                            {hasExpenses && (
+                                <div className="space-y-1 max-h-28 overflow-y-auto custom-scrollbar pr-0.5">
+                                    {job.utgifter.filter(u => u && (u.namn || Number(u.kostnad) > 0)).map((u, idx) => (
+                                        <div key={idx} className="flex items-baseline justify-between gap-2 text-zinc-500 dark:text-zinc-400">
+                                            <span className="flex items-center gap-1.5 min-w-0 truncate">
+                                                <window.Icon name="tag" size={10} className="text-orange-500 shrink-0" />
+                                                <span className="truncate">{u.namn || 'Utgift'}</span>
+                                            </span>
+                                            <span className="tabular-nums shrink-0 font-medium text-zinc-700 dark:text-zinc-300">
+                                                {(Number(u.kostnad) || 0).toLocaleString('sv-SE')} kr
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                            {hasPartPayments && (
+                                <div className="space-y-1">
+                                    {job.delbetalningar.filter(p => p && (p.desc || Number(p.amount) > 0)).map((p, idx) => (
+                                        <div key={idx} className="flex items-baseline justify-between gap-2 text-emerald-600 dark:text-emerald-400">
+                                            <span className="flex items-center gap-1.5 min-w-0 truncate">
+                                                <window.Icon name="credit-card" size={10} className="shrink-0" />
+                                                <span className="truncate">{p.desc || 'Delbetalning'}</span>
+                                            </span>
+                                            <span className="tabular-nums shrink-0 font-medium">
+                                                {(Number(p.amount) || 0).toLocaleString('sv-SE')} kr
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>
             </div>
 
             {/* FOTEN: Regnr, Datum & Pris */}
-            {/* Tog bort rounded-b-xl härifrån så att knappraden nedan får de runda hörnen */}
-            <div className="flex items-center justify-between px-3.5 py-3 border-t border-zinc-200/80 dark:border-white/5 bg-zinc-100/90 dark:bg-black/20 mt-auto">
-                <div className="flex items-center gap-3 sm:gap-5 min-w-0 pr-2">
+            <div className="flex items-center justify-between px-3 py-2.5 border-t border-zinc-200/80 dark:border-white/5 bg-zinc-100/90 dark:bg-black/20 mt-auto">
+                <div className="flex items-center gap-2.5 sm:gap-4 min-w-0 pr-2">
                     {/* Reg Plate */}
                     <div
                         onClick={handleCopy}
-                        className={`inline-flex shrink-0 items-center rounded-[4px] border overflow-hidden h-[26px] relative transition-all active:scale-95 cursor-pointer
+                        className={`inline-flex shrink-0 items-center rounded-[4px] border overflow-hidden h-[25px] relative transition-all active:scale-95 cursor-pointer select-none
                             ${copied
                                 ? 'border-emerald-400 ring-2 ring-emerald-400/20 shadow-sm'
                                 : isReg ? 'bg-white dark:bg-[#1e293b] border-zinc-300 dark:border-white/10 shadow-sm' : 'border-transparent'
@@ -731,6 +836,9 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                     <div className="flex items-center gap-1.5 truncate">
                         {job.datum ? (
                             <>
+                                {job.datum && !job.datum.includes('00:00') && (
+                                    <window.Icon name="clock" size={10} className="text-zinc-400 shrink-0" />
+                                )}
                                 <span className={`text-[12px] font-medium leading-none truncate ${!isDone && isUrgentDate ? 'text-orange-600 dark:text-orange-400 font-bold' : 'text-zinc-700 dark:text-zinc-300'}`}>
                                     {dateString}
                                 </span>
@@ -789,7 +897,7 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                                         </div>
                                     )}
                                 </div>
-                            ) : (paid > 0 && remaining === 0) || (job.status === 'KLAR' && paid === 0) ? (
+                            ) : (paid > 0 && remaining === 0) || (effectiveStatus === 'KLAR' && paid === 0) ? (
                                 <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 mt-1">
                                     <window.Icon name="check" size={12} />
                                     <span className="text-[14px] font-medium leading-none tracking-tight">{price.toLocaleString('sv-SE')} kr</span>
@@ -811,19 +919,11 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
 
             {/* NYTT: Snabbknappar under kortet (Vit design) */}
             <div className="flex items-center divide-x divide-zinc-200/80 dark:divide-white/5 border-t border-zinc-200/80 dark:border-white/5 bg-white dark:bg-transparent rounded-b-xl">
-                {job.status !== 'KLAR' && (
+                {effectiveStatus !== 'KLAR' && (
                     <button 
-                        onClick={(e) => { 
-                            e.stopPropagation(); 
-                            if (confirmKlar) {
-                                window.db.collection("jobs").doc(job.id).update({ status: 'KLAR' });
-                                setConfirmKlar(false);
-                            } else {
-                                setConfirmKlar(true);
-                                setTimeout(() => setConfirmKlar(false), 3000); 
-                            }
-                        }}
-                        className={`flex-1 py-3.5 flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-widest transition-colors ${
+                        type="button"
+                        onClick={handleMarkKlar}
+                        className={`flex-1 min-h-[38px] py-2.5 flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-widest transition-colors ${
                             confirmKlar 
                                 ? 'text-white bg-emerald-500 hover:bg-emerald-600 rounded-bl-xl dark:bg-emerald-600' 
                                 : 'text-zinc-500 dark:text-zinc-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:text-emerald-400 dark:hover:bg-emerald-500/10'
@@ -834,15 +934,17 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                     </button>
                 )}
                 <button 
+                    type="button"
                     onClick={(e) => { e.stopPropagation(); setView('NEW_JOB', { job: job }); }}
-                    className="flex-1 py-3.5 flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-blue-500/10 transition-colors"
+                    className="flex-1 min-h-[38px] py-2.5 flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-blue-500/10 transition-colors"
                 >
                     <window.Icon name="edit-2" size={15} /> Redigera
                 </button>
                 {job.regnr && job.regnr !== '-' && (
                     <button 
+                        type="button"
                         onClick={(e) => { e.stopPropagation(); onOpenHistory(job.regnr, job.id, job); }}
-                        className={`flex-1 py-3.5 flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 hover:text-orange-600 hover:bg-orange-50 dark:hover:text-orange-400 dark:hover:bg-orange-500/10 transition-colors ${job.status === 'KLAR' ? 'rounded-bl-xl' : ''}`}
+                        className={`flex-1 min-h-[38px] py-2.5 flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 hover:text-orange-600 hover:bg-orange-50 dark:hover:text-orange-400 dark:hover:bg-orange-500/10 transition-colors ${effectiveStatus === 'KLAR' ? 'rounded-bl-xl' : ''}`}
                     >
                         <window.Icon name="history" size={15} /> Historik
                     </button>
