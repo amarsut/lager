@@ -120,6 +120,16 @@ window.SettingsView = React.memo(({
         localStorage.setItem('autogrid_notif_settings', JSON.stringify(next));
     };
 
+    React.useEffect(() => {
+        const syncCfg = () => {
+            if (window.getNotificationSettings) {
+                setNotifCfg(window.getNotificationSettings());
+            }
+        };
+        window.addEventListener('storage', syncCfg);
+        return () => window.removeEventListener('storage', syncCfg);
+    }, []);
+
     const setScheduleHour = (key, val) => {
         saveNotifCfg({
             ...notifCfg,
