@@ -86,7 +86,7 @@ window.SettingsView = React.memo(({
     onEmptyWasteOil
 }) => {
     const [activeSection, setActiveSection] = React.useState('notifications');
-    const [mobileOpen, setMobileOpen] = React.useState('notifications');
+    const [mobileOpen, setMobileOpen] = React.useState(null);
     const [openSub, setOpenSub] = React.useState({ notifTypes: false, oilHistory: false });
 
     const [isCompact, setIsCompact] = React.useState(() => localStorage.getItem('autogrid_table_density') === 'compact');
