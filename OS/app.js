@@ -214,8 +214,13 @@ const App = () => {
         localStorage.setItem('sys_job_limit', enableJobLimit);
     }, [enableJobLimit]);
     const [time, setTime] = useState(new Date());
-    const [hasUnread, setHasUnread] = useState(false);
+    const [unreadCount, setUnreadCount] = useState(0);
+    const hasUnread = unreadCount > 0;
     const [isChatOpen, setIsChatOpen] = useState(false);
+
+    useEffect(() => {
+        document.title = unreadCount > 0 ? `(${unreadCount}) AutoGrid` : 'AutoGrid';
+    }, [unreadCount]);
     const [isOnline, setIsOnline] = useState(navigator.onLine);
     const [wasteResetDate, setWasteResetDate] = useState(() => localStorage.getItem('sys_waste_oil_reset') || '2025-11-22');
     const [wasteOilOffset, setWasteOilOffset] = useState(() => parseFloat(localStorage.getItem('sys_waste_oil_offset')) || 0);
@@ -514,16 +519,36 @@ const App = () => {
     // DATA FETCHING
     useEffect(() => {
         if (!user) return;
-        const clockRegex = /[🕒🕓🕔🕕🕖🕗🕘🕙🕚🕛⏰⌚⌛⏳]/u;
+        if (!localStorage.getItem('autogrid_chat_last_read')) {
+            localStorage.setItem('autogrid_chat_last_read', String(Date.now()));
+        }
+        const getMsgTime = (msg) => {
+            const t = msg.timestamp || msg.createdAt;
+            if (!t) return 0;
+            if (typeof t.toMillis === 'function') return t.toMillis();
+            if (typeof t.seconds === 'number') return t.seconds * 1000;
+            if (typeof t === 'number') return t;
+            const parsed = Date.parse(t);
+            return Number.isNaN(parsed) ? 0 : parsed;
+        };
+
         const unsubscribe = db.collection("notes").orderBy("timestamp", "desc").limit(150).onSnapshot(snap => {
-            if (snap.empty) { setHasUnread(false); return; }
+            if (snap.empty) { setUnreadCount(0); return; }
             const allMsgs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setAllNotes(allMsgs);
-            const clockFound = allMsgs.some(msg => Object.values(msg).some(val => typeof val === 'string' && clockRegex.test(val)));
-            if (view === 'CHAT') setHasUnread(false); else setHasUnread(clockFound);
+
+            if (view === 'CHAT' || isChatOpen) {
+                localStorage.setItem('autogrid_chat_last_read', String(Date.now()));
+                setUnreadCount(0);
+                return;
+            }
+
+            const lastRead = parseInt(localStorage.getItem('autogrid_chat_last_read') || '0', 10);
+            const count = allMsgs.filter(msg => getMsgTime(msg) > lastRead).length;
+            setUnreadCount(count);
         });
         return () => unsubscribe();
-    }, [user, view]);
+    }, [user, view, isChatOpen]);
 
     const navigateTo = useCallback((newView, params = null) => {
         triggerHaptic();
@@ -605,7 +630,13 @@ const App = () => {
                 if (window.innerWidth < 768) setSidebarOpen(false);
                 setGlobalVehicle(null);
             }
-            // 3. Vanlig hantering av övriga menyer
+            // 3. Fånga direktlänk till specifikt fordon (QR-kod)
+            else if (hash.toLowerCase().startsWith('#garage/')) {
+                setView('GARAGE');
+                if (window.innerWidth < 768) setSidebarOpen(false);
+                setGlobalVehicle(null);
+            }
+            // 4. Vanlig hantering av övriga menyer
             else if (cleanHash && validViews.includes(cleanHash)) {
                 setView(cleanHash);
                 if (window.innerWidth < 768) setSidebarOpen(false);
@@ -964,10 +995,9 @@ const App = () => {
 
                                                 <div className={`relative flex items-center justify-center transition-all duration-300 z-10 ${isActive ? 'text-orange-500 scale-110' : 'text-zinc-400 group-hover:text-orange-400 group-hover:translate-x-1'}`}>
                                                     <window.Icon name={item.icon} size={18} />
-                                                    {item.id === 'CHAT' && hasUnread && (
-                                                        <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5 z-[999]">
-                                                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
-                                                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-orange-500 border border-[#0d0d0e]"></span>
+                                                    {item.id === 'CHAT' && unreadCount > 0 && (
+                                                        <span key={unreadCount} className="absolute -top-1.5 -right-2 min-w-[17px] h-[17px] px-1 rounded-full bg-gradient-to-b from-[#ff453a] to-[#e02d22] text-white text-[10px] font-bold tabular-nums leading-none flex items-center justify-center ring-2 ring-black shadow-[0_2px_8px_rgba(255,59,48,0.45)] animate-in zoom-in-75 duration-200 z-[999]">
+                                                            {unreadCount > 99 ? '99+' : unreadCount}
                                                         </span>
                                                     )}
                                                 </div>
@@ -1038,13 +1068,12 @@ const App = () => {
                     {!isChatOpen && (
                         <button 
                             onClick={() => setIsChatOpen(!isChatOpen)} 
-                            className={`hidden lg:flex fixed bottom-8 right-8 w-16 h-16 rounded-full items-center justify-center transition-all duration-300 z-[300] animate-in zoom-in-50 duration-500 ${hasUnread ? 'bg-orange-500 text-white hover:scale-110 shadow-[0_0_20px_rgba(249,115,22,0.6)] animate-[pulse_2s_infinite]' : 'bg-orange-500 text-black hover:scale-110 active:scale-95 shadow-[0_10px_30px_rgba(249,115,22,0.4)]'}`}
+                            className={`hidden lg:flex fixed bottom-8 right-8 w-16 h-16 rounded-full items-center justify-center transition-all duration-300 z-[300] animate-in zoom-in-50 duration-500 ${hasUnread ? 'bg-orange-500 text-white hover:scale-110 active:scale-95 shadow-[0_10px_30px_rgba(249,115,22,0.5)]' : 'bg-orange-500 text-black hover:scale-110 active:scale-95 shadow-[0_10px_30px_rgba(249,115,22,0.4)]'}`}
                         >
                             <window.Icon name="message-square" size={24} />
-                            {hasUnread && (
-                                <span className="absolute top-0 right-0 flex h-4 w-4">
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-                                    <span className="relative inline-flex rounded-full h-4 w-4 bg-red-500 border-2 border-orange-500 shadow-sm"></span>
+                            {unreadCount > 0 && (
+                                <span key={unreadCount} className="absolute -top-0.5 -right-0.5 min-w-[20px] h-[20px] px-1.5 rounded-full bg-gradient-to-b from-[#ff453a] to-[#e02d22] text-white text-[11px] font-bold tabular-nums leading-none flex items-center justify-center ring-[2.5px] ring-[#fafafa] dark:ring-[#0f1522] shadow-[0_3px_10px_rgba(255,59,48,0.5)] animate-in zoom-in-75 duration-200">
+                                    {unreadCount > 99 ? '99+' : unreadCount}
                                 </span>
                             )}
                         </button>
@@ -1132,10 +1161,9 @@ const App = () => {
                                 <button key={item.id} onClick={() => { triggerHaptic(); navigateTo(item.id, item.param); }} className={`mobile-nav-btn relative flex items-center justify-center h-full ${isActive ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'}`}>
                                     <div className="relative inline-flex items-center justify-center p-1">
                                         <window.Icon name={item.icon} size={24} strokeWidth={isActive ? 2.5 : 2} className={isActive ? 'scale-110 transition-all duration-300' : 'transition-all duration-300'} />
-                                        {item.hasBadge && (
-                                            <span className="absolute -top-1 -right-1 flex h-3 w-3 z-[999]">
-                                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
-                                                <span className="relative inline-flex rounded-full h-3 w-3 bg-orange-500 border-2 border-[#0b0f19] shadow-sm"></span>
+                                        {item.hasBadge && unreadCount > 0 && (
+                                            <span key={unreadCount} className="absolute -top-0.5 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-gradient-to-b from-[#ff453a] to-[#e02d22] text-white text-[10px] font-bold tabular-nums leading-none flex items-center justify-center ring-2 ring-black shadow-[0_2px_8px_rgba(255,59,48,0.45)] animate-in zoom-in-75 duration-200 z-[999]">
+                                                {unreadCount > 99 ? '99+' : unreadCount}
                                             </span>
                                         )}
                                     </div>
