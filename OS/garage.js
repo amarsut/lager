@@ -164,7 +164,57 @@ const VehicleProfile = ({ v, highlightId, onClose, setView }) => {
     const [copiedOem, setCopiedOem] = React.useState(null);
     const [selectedOem, setSelectedOem] = React.useState(null);
     const [customPartQuery, setCustomPartQuery] = React.useState(""); // För egna/inklistrade OEM-nummer
+    const [isFullscreen, setIsFullscreen] = React.useState(false);
+    const [fsTheme, setFsTheme] = React.useState(() => localStorage.getItem('autogrid_fs_theme') || (document.documentElement.classList.contains('dark') ? 'dark' : 'light'));
+    const [nowTime, setNowTime] = React.useState(() => new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }));
     const tStart = React.useRef({ x: 0, y: 0 });
+
+    const toggleFsTheme = React.useCallback(() => {
+        setFsTheme(prev => {
+            const next = prev === 'dark' ? 'light' : 'dark';
+            localStorage.setItem('autogrid_fs_theme', next);
+            return next;
+        });
+    }, []);
+
+    const isFsDark = fsTheme === 'dark';
+
+    const resolvedVin = React.useMemo(() => {
+        const hasVal = (val) => {
+            if (val === null || val === undefined) return false;
+            const s = String(val).trim();
+            const u = s.toUpperCase();
+            return s !== '' && u !== '-' && u !== 'SAKNAS' && u !== 'NULL';
+        };
+        if (hasVal(specs.vin)) return String(specs.vin).trim().toUpperCase();
+        if (hasVal(specs.chassinr)) return String(specs.chassinr).trim().toUpperCase();
+        const fromHistory = (v.history || []).find(j => hasVal(j.chassinr) || hasVal(j.vin));
+        return fromHistory ? String(fromHistory.chassinr || fromHistory.vin).trim().toUpperCase() : '';
+    }, [specs.vin, specs.chassinr, v.history]);
+
+    const latestJob = React.useMemo(() => {
+        return (v.history || [])[0] || null;
+    }, [v.history]);
+
+    React.useEffect(() => {
+        if (!isFullscreen) return;
+        const onKeyDown = (e) => { if (e.key === 'Escape') setIsFullscreen(false); };
+        window.addEventListener('keydown', onKeyDown);
+        const timer = setInterval(() => {
+            setNowTime(new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }));
+        }, 15000);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            clearInterval(timer);
+        };
+    }, [isFullscreen]);
+
+    const mobileShareUrl = React.useMemo(() => {
+        const cleanReg = String(v.regnr || '').toUpperCase().replace(/\s+/g, '');
+        return `${window.location.origin}${window.location.pathname}#garage/${encodeURIComponent(cleanReg)}`;
+    }, [v.regnr]);
+
+    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${encodeURIComponent(mobileShareUrl)}`;
 
     const isInspExpired = React.useMemo(() => {
         if (!specs.ts_inspection || specs.ts_inspection === '-') return false;
@@ -264,8 +314,8 @@ const VehicleProfile = ({ v, highlightId, onClose, setView }) => {
     };
 
     const copyVinClick = () => {
-        if(navigator.clipboard && specs.vin) {
-            navigator.clipboard.writeText(specs.vin);
+        if(navigator.clipboard && resolvedVin) {
+            navigator.clipboard.writeText(resolvedVin);
             setVinCopied(true);
             setTimeout(() => setVinCopied(false), 2000);
         }
@@ -383,8 +433,11 @@ const VehicleProfile = ({ v, highlightId, onClose, setView }) => {
                 onTouchEnd={handleTouchEnd} 
                 className="relative w-full sm:w-[480px] md:w-[560px] lg:w-[640px] h-full bg-zinc-50 dark:bg-slate-900 text-slate-900 dark:text-slate-200 shadow-[-10px_0_40px_rgba(0,0,0,0.5)] animate-in slide-in-from-right duration-300 overflow-y-auto custom-scroll"
             >
-                {/* STÄNG/NYTT ARBETE KNAPPAR */}
+                {/* STÄNG/NYTT ARBETE/HELSKÄRM KNAPPAR */}
                 <div className="absolute top-4 sm:top-5 right-3 sm:right-5 flex gap-2 z-20">
+                    <button onClick={() => setIsFullscreen(true)} title="Helskärmsvy (Garage-läge)" className="w-9 h-9 md:w-10 md:h-10 bg-orange-500/90 hover:bg-orange-500 backdrop-blur-md rounded-full flex items-center justify-center text-white transition shadow-sm active:scale-95">
+                        <SafeIcon name="maximize-2" size={15} />
+                    </button>
                     <button onClick={()=>setView('NEW_JOB',{prefillRegnr:v.regnr})} title="Nytt arbete" className="w-9 h-9 md:w-10 md:h-10 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full flex items-center justify-center text-white transition border border-transparent hover:border-white/20 active:scale-95">
                         <SafeIcon name="plus" size={16} />
                     </button>
@@ -654,7 +707,7 @@ const VehicleProfile = ({ v, highlightId, onClose, setView }) => {
                             className="flex justify-between items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl py-2 px-3 sm:px-4 group cursor-pointer hover:border-orange-300 dark:hover:border-orange-500/50 hover:shadow-sm transition-all shadow-sm"
                         >
                             <span className={`font-mono font-bold text-[15px] sm:text-[16px] tracking-[0.15em] leading-none ${vinCopied ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white group-hover:text-orange-600 transition-colors'}`}>
-                                {vinCopied ? 'KOPIERAD!' : (specs.vin || 'SAKNAS')}
+                                {vinCopied ? 'KOPIERAD!' : (resolvedVin || 'SAKNAS')}
                             </span>
                             <div className={`p-1.5 rounded-lg transition-all border ${vinCopied ? 'bg-emerald-50 border-emerald-200 text-emerald-600' : 'bg-slate-50 dark:bg-slate-700/50 border-slate-200 dark:border-white/10 text-slate-400 group-hover:text-orange-500 group-hover:bg-orange-50 group-hover:border-orange-200'}`}>
                                 <SafeIcon name={vinCopied ? "check" : "copy"} size={14} />
@@ -751,6 +804,267 @@ const VehicleProfile = ({ v, highlightId, onClose, setView }) => {
                     )}
                 </div>
             </div>
+
+            {/* HELSKÄRMSVY (AUTOGRID GARAGE TELEMETRY + QR - LJUS TITANIUM & MÖRK) */}
+            {isFullscreen && (
+                <div className={`fixed inset-0 z-[900] flex flex-col overflow-y-auto animate-in fade-in duration-300 transition-colors ${isFsDark ? 'bg-[#050810] text-white' : 'bg-gradient-to-br from-[#e2e8f0] via-[#edf2f7] to-[#dbe4f0] text-slate-900'}`}>
+                    {/* Ambient bakgrundsljus & subtilt rutnät */}
+                    <div className="fixed inset-0 pointer-events-none overflow-hidden -z-10">
+                        <div className={`absolute -top-40 -left-40 w-[600px] h-[600px] blur-[140px] rounded-full ${isFsDark ? 'bg-orange-500/15' : 'bg-orange-400/25'}`}></div>
+                        <div className={`absolute top-1/3 -right-32 w-[540px] h-[540px] blur-[140px] rounded-full ${isFsDark ? 'bg-sky-500/10' : 'bg-sky-400/20'}`}></div>
+                        <div className={`absolute -bottom-40 left-1/3 w-[500px] h-[500px] blur-[150px] rounded-full ${isFsDark ? 'bg-indigo-500/10' : 'bg-amber-300/20'}`}></div>
+                        <div
+                            className={`absolute inset-0 ${isFsDark ? 'opacity-[0.04]' : 'opacity-[0.05]'}`}
+                            style={{
+                                backgroundImage: isFsDark
+                                    ? 'linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)'
+                                    : 'linear-gradient(to right, #0f172a 1px, transparent 1px), linear-gradient(to bottom, #0f172a 1px, transparent 1px)',
+                                backgroundSize: '48px 48px'
+                            }}
+                        ></div>
+                    </div>
+
+                    {/* TOPPBAR */}
+                    <div className={`flex items-center justify-between gap-4 px-5 py-4 sm:px-10 sm:py-5 border-b backdrop-blur-2xl sticky top-0 z-30 transition-colors ${isFsDark ? 'border-white/10 bg-[#080d1a]/80' : 'border-white/80 bg-white/65 shadow-[0_8px_32px_rgba(15,23,42,0.06)]'}`}>
+                        <div className="flex items-center gap-4 sm:gap-5 min-w-0">
+                            <div className={`w-14 h-14 sm:w-16 sm:h-16 bg-white rounded-2xl flex items-center justify-center shrink-0 ${isFsDark ? 'shadow-[0_0_30px_rgba(255,255,255,0.12)]' : 'border border-white shadow-[0_8px_24px_rgba(15,23,42,0.08)]'}`}>
+                                {brand ? (
+                                    <img src={`https://cdn.simpleicons.org/${brand}`} className="w-8 h-8 sm:w-9 sm:h-9 object-contain" />
+                                ) : (
+                                    <SafeIcon name="car" size={28} className="text-slate-700" />
+                                )}
+                            </div>
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-3 flex-wrap">
+                                    {/* EU-registreringsskylt */}
+                                    <button
+                                        type="button"
+                                        onClick={copyRegClick}
+                                        className={`inline-flex items-stretch rounded-xl overflow-hidden group active:scale-95 transition-transform ${isFsDark ? 'shadow-[0_0_25px_rgba(250,204,21,0.2)] border border-white/20' : 'shadow-[0_8px_20px_rgba(15,23,42,0.1)] border border-slate-300/80'}`}
+                                    >
+                                        <span className="bg-[#003399] text-white text-[10px] font-black px-2 flex flex-col items-center justify-end pb-1 tracking-tighter">S</span>
+                                        <span className="bg-white group-hover:bg-yellow-300 text-black font-black font-mono text-2xl sm:text-4xl px-3.5 py-1 tracking-[0.14em] transition-colors">
+                                            {v.regnr}
+                                        </span>
+                                    </button>
+
+                                    {regCopied && <span className="text-xs bg-emerald-500 text-white px-2.5 py-1 rounded-lg font-black uppercase tracking-wider shadow-sm">Kopierad</span>}
+
+                                    {v.customer && v.customer !== 'Okänd' && (
+                                        <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border ${isFsDark ? 'bg-white/5 border-white/10' : 'bg-white/80 border-white shadow-sm'}`}>
+                                            <SafeIcon name="user" size={15} className="text-orange-500" />
+                                            <span className={`text-sm sm:text-lg font-black uppercase tracking-wide truncate sensitive-data ${isFsDark ? 'text-white' : 'text-slate-900'}`}>
+                                                {v.customer}
+                                            </span>
+                                        </div>
+                                    )}
+                                </div>
+                                <div className={`text-xs sm:text-sm font-bold uppercase tracking-[0.14em] mt-2 truncate ${isFsDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                                    {formatModelName(specs.model || v.model || 'Okänd Modell')}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+                            <div className={`hidden md:flex items-center gap-2.5 border px-4 py-2 rounded-xl ${isFsDark ? 'bg-white/5 border-white/10' : 'bg-white/80 border-white shadow-sm'}`}>
+                                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_10px_#10b981]"></span>
+                                <span className={`text-[10px] font-black uppercase tracking-[0.2em] ${isFsDark ? 'text-slate-300' : 'text-slate-600'}`}>AutoGrid Live</span>
+                                <span className={isFsDark ? 'text-white/20' : 'text-slate-300'}>|</span>
+                                <span className={`font-mono text-sm font-black tabular-nums ${isFsDark ? 'text-white' : 'text-slate-900'}`}>{nowTime}</span>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={toggleFsTheme}
+                                title={isFsDark ? 'Byt till ljus vy' : 'Byt till mörk vy'}
+                                className={`p-2.5 rounded-xl border transition-all active:scale-95 ${isFsDark ? 'bg-white/10 hover:bg-white/20 border-white/10 text-amber-300' : 'bg-white/80 hover:bg-white border-white text-slate-700 shadow-sm'}`}
+                            >
+                                <SafeIcon name={isFsDark ? "sun" : "moon"} size={16} />
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => setIsFullscreen(false)}
+                                className={`px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest flex items-center gap-2 transition-all active:scale-95 ${isFsDark ? 'bg-white/10 hover:bg-orange-500 text-white' : 'bg-slate-900 hover:bg-orange-500 text-white shadow-md'}`}
+                            >
+                                <SafeIcon name="minimize-2" size={16} />
+                                <span className="hidden sm:inline">Stäng</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* HUVUDINNEHÅLL */}
+                    <div className="flex-1 p-5 sm:p-10 max-w-[1520px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                        
+                        {/* VÄNSTER: VIN + TELEMETRI + OEM */}
+                        <div className="lg:col-span-8 space-y-6">
+                            
+                            {/* CHASSINUMMER HERO-KORT */}
+                            <button
+                                type="button"
+                                onClick={copyVinClick}
+                                className={`w-full text-left border rounded-3xl p-6 sm:p-7 transition-all group relative overflow-hidden ${isFsDark ? 'bg-gradient-to-br from-[#101829] to-[#0a101d] hover:from-[#141f36] hover:to-[#0d1526] border-white/10 hover:border-orange-500/60 shadow-2xl' : 'bg-gradient-to-br from-white/95 via-white/80 to-orange-50/70 hover:to-orange-100/60 backdrop-blur-xl border-white hover:border-orange-300 shadow-[0_20px_50px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,1)]'}`}
+                            >
+                                <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-orange-500 via-amber-400 to-transparent opacity-90"></div>
+                                <div className="flex items-center justify-between mb-2.5">
+                                    <span className="text-[11px] font-black uppercase tracking-[0.22em] text-orange-500 flex items-center gap-2">
+                                        <SafeIcon name="fingerprint" size={16} /> Chassinummer (VIN)
+                                    </span>
+                                    <span className={`text-[11px] font-bold uppercase tracking-widest flex items-center gap-1.5 px-3 py-1 rounded-full transition-colors ${isFsDark ? 'text-slate-400 group-hover:text-white bg-white/5' : 'text-slate-600 group-hover:text-orange-600 bg-slate-900/5 group-hover:bg-orange-500/10'}`}>
+                                        <SafeIcon name={vinCopied ? "check" : "copy"} size={13} className={vinCopied ? "text-emerald-500" : ""} />
+                                        {vinCopied ? 'Kopierad' : 'Kopiera VIN'}
+                                    </span>
+                                </div>
+                                <div className={`font-mono font-black text-2xl sm:text-4xl tracking-[0.22em] break-all ${vinCopied ? 'text-emerald-500' : (isFsDark ? 'text-white' : 'text-slate-900')}`}>
+                                    {resolvedVin || 'SAKNAS'}
+                                </div>
+                            </button>
+
+                            {/* TEKNISK DATA GRID (Visar endast ifyllda fält för renare vy) */}
+                            {(() => {
+                                const allSpecCards = [
+                                    { label: 'Motorkod', value: specs.engine, icon: 'cpu', accent: 'text-orange-500', badgeBg: 'bg-orange-500/10' },
+                                    { label: 'Oljevolym', value: specs.oil, icon: 'oil', accent: 'text-amber-500', badgeBg: 'bg-amber-500/10' },
+                                    { label: 'Oljetyp', value: specs.oil_type, icon: 'droplet', accent: 'text-sky-500', badgeBg: 'bg-sky-500/10' },
+                                    { label: 'Motor & Effekt', value: powerLine, icon: 'zap', accent: 'text-emerald-500', badgeBg: 'bg-emerald-500/10' },
+                                    { label: 'Miltal', value: specs.mileage, icon: 'gauge', accent: 'text-violet-500', badgeBg: 'bg-violet-500/10' },
+                                    { label: 'Växellåda', value: specs.ts_gearbox, icon: 'settings', accent: isFsDark ? 'text-slate-300' : 'text-slate-600', badgeBg: 'bg-slate-500/10' },
+                                    { label: 'Drivmedel', value: specs.ts_fuel, icon: 'fuel', accent: 'text-cyan-600', badgeBg: 'bg-cyan-500/10' },
+                                    { label: 'Årsmodell', value: specs.year, icon: 'calendar', accent: isFsDark ? 'text-slate-300' : 'text-slate-600', badgeBg: 'bg-slate-500/10' },
+                                    { label: 'Besiktigad', value: specs.ts_inspection, icon: 'shield-check', accent: isInspExpired ? 'text-red-500' : 'text-emerald-500', badgeBg: isInspExpired ? 'bg-red-500/15' : 'bg-emerald-500/10', danger: isInspExpired }
+                                ];
+                                const filledSpecs = allSpecCards.filter(item => item.value && String(item.value).trim() !== '' && String(item.value).trim() !== '-');
+                                const missingCount = allSpecCards.length - filledSpecs.length;
+
+                                return (
+                                    <div className="space-y-4">
+                                        {filledSpecs.length > 0 && (
+                                            <div className={`grid gap-4 ${filledSpecs.length <= 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'}`}>
+                                                {filledSpecs.map((item, idx) => (
+                                                    <div key={idx} className={`backdrop-blur-xl border rounded-2xl p-5 sm:p-6 transition-all duration-200 ${item.danger ? (isFsDark ? 'border-red-500/40 bg-red-500/[0.08]' : 'border-red-300 bg-red-50/80 shadow-[0_12px_30px_rgba(239,68,68,0.1)]') : (isFsDark ? 'bg-white/[0.04] border-white/10 hover:border-white/20' : 'bg-white/75 hover:bg-white/95 border-white/90 hover:-translate-y-0.5 shadow-[0_12px_32px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,1)] hover:shadow-[0_18px_40px_rgba(15,23,42,0.1)]')}`}>
+                                                        <div className="flex items-center justify-between mb-3">
+                                                            <span className={`text-[10px] font-black uppercase tracking-[0.2em] ${isFsDark ? 'text-slate-400' : 'text-slate-500'}`}>{item.label}</span>
+                                                            <span className={`w-8 h-8 rounded-xl flex items-center justify-center ${item.badgeBg}`}>
+                                                                <SafeIcon name={item.icon} size={15} className={item.accent} />
+                                                            </span>
+                                                        </div>
+                                                        <div className={`text-2xl sm:text-3xl font-black tracking-tight truncate ${item.danger ? 'text-red-500' : (isFsDark ? 'text-white' : 'text-slate-900')}`}>
+                                                            {item.value}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {missingCount > 0 && (
+                                            <div className={`flex items-center justify-between gap-3 border border-dashed rounded-2xl px-5 py-3.5 backdrop-blur-md ${isFsDark ? 'bg-white/[0.02] border-white/10' : 'bg-white/50 border-slate-300/80'}`}>
+                                                <span className={`text-[11px] font-bold ${isFsDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                                                    {missingCount} tekniska fält saknar data
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => window.osSearchVehicle && window.osSearchVehicle(v.regnr.trim(), 'SMART_SEARCH')}
+                                                    className="px-3.5 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-1.5 shadow-sm active:scale-95"
+                                                >
+                                                    <SafeIcon name="zap" size={12} /> Hämta fordonsdata
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })()}
+
+                            {/* SPARADE OEM-NUMMER */}
+                            {specs.oem_parts && specs.oem_parts.length > 0 && (
+                                <div className={`border rounded-3xl p-6 backdrop-blur-xl ${isFsDark ? 'bg-white/[0.03] border-white/10' : 'bg-white/75 border-white/90 shadow-[0_12px_32px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,1)]'}`}>
+                                    <div className={`text-[11px] font-black uppercase tracking-[0.2em] mb-4 flex items-center gap-2 ${isFsDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                                        <SafeIcon name="layers" size={14} className="text-orange-500" /> Sparade OEM-nummer
+                                    </div>
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                        {specs.oem_parts.map((p, i) => (
+                                            <button
+                                                key={i}
+                                                type="button"
+                                                onClick={() => {
+                                                    if (navigator.clipboard) navigator.clipboard.writeText(p.oem);
+                                                    setCopiedOem(p.oem);
+                                                    setTimeout(() => setCopiedOem(null), 1500);
+                                                }}
+                                                className={`text-left border rounded-2xl p-3.5 transition-all ${isFsDark ? 'bg-white/[0.04] hover:bg-white/[0.09] border-white/10 hover:border-orange-500/40' : 'bg-white/80 hover:bg-orange-50/70 border-slate-200/80 hover:border-orange-300 shadow-sm'}`}
+                                            >
+                                                <div className={`text-[10px] font-bold uppercase tracking-wider truncate ${isFsDark ? 'text-slate-400' : 'text-slate-500'}`}>{p.name}</div>
+                                                <div className={`font-mono text-sm font-black mt-1.5 truncate ${copiedOem === p.oem ? 'text-emerald-500' : 'text-orange-600'}`}>
+                                                    {copiedOem === p.oem ? 'KOPIERAD!' : p.oem}
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* HÖGER: AKTIVT JOBB + QR-SYNK */}
+                        <div className="lg:col-span-4 space-y-6">
+                            
+                            {/* AKTUELL / SENASTE ARBETSORDER */}
+                            {latestJob && (
+                                <div
+                                    onClick={() => {
+                                        setIsFullscreen(false);
+                                        setView('NEW_JOB', { job: latestJob });
+                                    }}
+                                    className={`border rounded-3xl p-6 cursor-pointer transition-all group backdrop-blur-xl ${isFsDark ? 'bg-gradient-to-br from-orange-500/15 to-white/[0.02] hover:from-orange-500/20 border-orange-500/30 hover:border-orange-400/60' : 'bg-gradient-to-br from-white/90 via-orange-50/50 to-amber-50/60 hover:to-orange-100/60 border-orange-200/80 hover:border-orange-400 shadow-[0_16px_40px_rgba(249,115,22,0.1),inset_0_1px_0_rgba(255,255,255,1)]'}`}
+                                >
+                                    <div className="flex items-center justify-between mb-3">
+                                        <span className="text-[10px] font-black uppercase tracking-[0.2em] text-orange-600 flex items-center gap-2">
+                                            <SafeIcon name="wrench" size={14} /> Senaste arbetsorder
+                                        </span>
+                                        <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full border ${isFsDark ? 'bg-orange-500/20 text-orange-300 border-orange-500/30' : 'bg-orange-500 text-white border-orange-500 shadow-sm'}`}>
+                                            {latestJob.status || 'BOKAD'}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-baseline justify-between gap-2 mb-2">
+                                        <div className={`text-sm font-black ${isFsDark ? 'text-white' : 'text-slate-900'}`}>
+                                            {latestJob.datum ? latestJob.datum.split('T')[0] : 'Oplanerad'} • {latestJob.paket || 'Standard'}
+                                        </div>
+                                        {parseInt(latestJob.kundpris) > 0 && (
+                                            <span className={`font-mono text-sm font-black sensitive-data ${isFsDark ? 'text-orange-300' : 'text-orange-600'}`}>
+                                                {parseInt(latestJob.kundpris).toLocaleString('sv-SE')} kr
+                                            </span>
+                                        )}
+                                    </div>
+                                    {latestJob.kommentar && (
+                                        <div className={`text-xs leading-relaxed max-h-40 overflow-y-auto custom-scroll mt-2.5 p-3.5 rounded-xl border whitespace-pre-line ${isFsDark ? 'text-slate-200 bg-black/30 border-white/5' : 'text-slate-700 bg-white/80 border-orange-100 shadow-inner'}`}>
+                                            {stripHtml(latestJob.kommentar)}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* QR-KOD FÖR MOBIL */}
+                            <div className={`border rounded-3xl p-6 flex flex-col items-center text-center relative overflow-hidden backdrop-blur-xl ${isFsDark ? 'bg-white/[0.03] border-white/10' : 'bg-white/75 border-white/90 shadow-[0_16px_40px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,1)]'}`}>
+                                <div className="text-[11px] font-black uppercase tracking-[0.22em] text-orange-500 mb-1.5">
+                                    Mobil Synk
+                                </div>
+                                <p className={`text-xs mb-5 max-w-[240px] ${isFsDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                                    Skanna med telefonen för att direkt öppna detta fordon i fickan.
+                                </p>
+                                <div className={`bg-white p-3.5 rounded-2xl mb-5 ${isFsDark ? 'shadow-[0_0_40px_rgba(249,115,22,0.18)]' : 'border border-slate-100 shadow-[0_12px_30px_rgba(15,23,42,0.1)]'}`}>
+                                    <img src={qrCodeUrl} alt={`QR-kod för ${v.regnr}`} className="w-44 h-44 sm:w-48 sm:h-48 object-contain" />
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => navigator.clipboard && navigator.clipboard.writeText(mobileShareUrl)}
+                                    className={`w-full border rounded-xl px-3.5 py-2.5 text-[11px] font-mono font-bold flex items-center justify-center gap-2 transition-colors active:scale-95 ${isFsDark ? 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200' : 'bg-slate-900/5 hover:bg-slate-900/10 border-slate-200/80 text-slate-700'}`}
+                                >
+                                    <SafeIcon name="link" size={13} className="text-orange-500" />
+                                    <span className="truncate">#garage/{String(v.regnr || '').toUpperCase().replace(/\s+/g, '')}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
@@ -872,13 +1186,21 @@ window.GarageView = ({ allJobs, setView }) => {
     }, [allJobs]);
 
     React.useEffect(() => {
-        const state = window.history.state;
-        if (state && state.params && state.params.activeRegnr) {
-            const vehicle = vs.find(v => v.regnr === state.params.activeRegnr);
+        const hash = decodeURIComponent(window.location.hash || '');
+        let targetReg = null;
+
+        if (hash.toLowerCase().startsWith('#garage/')) {
+            targetReg = hash.slice(8).toUpperCase().replace(/\s+/g, '');
+        } else if (window.history.state?.params?.activeRegnr) {
+            targetReg = String(window.history.state.params.activeRegnr).toUpperCase().replace(/\s+/g, '');
+        }
+
+        if (targetReg) {
+            const vehicle = vs.find(v => v.regnr === targetReg);
             if (vehicle) {
                 setSel(vehicle);
             } else {
-                setSel({ regnr: state.params.activeRegnr, model: 'Sökt Fordon', customer: 'Okänd', history: [] });
+                setSel({ regnr: targetReg, model: 'Sökt Fordon', customer: 'Okänd', history: [] });
             }
         }
     }, [vs]);
