@@ -120,7 +120,7 @@ const MessageBubble = ({ text }) => {
     );
 };
 
-const renderSystemBody = (text) => {
+const renderSystemBody = (text, onOpenVehicle) => {
     if (!text) return null;
     const tokenRegex = /(https?:\/\/[^\s]+|\*\*[^*]+\*\*|\b[A-ZÅÄÖ]{3}\d{2}[A-Z0-9]\b)/g;
     return text.split(tokenRegex).map((part, i) => {
@@ -154,7 +154,8 @@ const renderSystemBody = (text) => {
                     type="button"
                     onClick={(e) => {
                         e.stopPropagation();
-                        if (window.openVehicleProfile) window.openVehicleProfile(part);
+                        if (onOpenVehicle) onOpenVehicle(part);
+                        else if (window.openVehicleProfile) window.openVehicleProfile(part);
                     }}
                     className="inline font-semibold text-zinc-900 dark:text-zinc-100 hover:text-orange-500 transition-colors"
                 >
@@ -186,7 +187,7 @@ const getSystemCategory = (title = '') => {
     return { tag: 'System', icon: 'bell', color: 'text-zinc-500 dark:text-zinc-400' };
 };
 
-const SystemNotificationCard = ({ msg, isNew, count = 1, onDelete, onOpen }) => {
+const SystemNotificationCard = ({ msg, isNew, count = 1, onDelete, onOpen, onOpenVehicle }) => {
     const raw = (msg.text || '').trim();
     const isTest = raw.startsWith('[TEST]');
     const cleaned = isTest ? raw.replace(/^\[TEST\]\s*/i, '').trim() : raw;
@@ -250,7 +251,7 @@ const SystemNotificationCard = ({ msg, isNew, count = 1, onDelete, onOpen }) => 
 
                     {body && (
                         <div className="mt-0.5 text-[12.5px] text-zinc-600 dark:text-zinc-400 leading-snug whitespace-pre-wrap break-words">
-                            {renderSystemBody(body)}
+                            {renderSystemBody(body, onOpenVehicle)}
                         </div>
                     )}
                 </div>
@@ -392,6 +393,7 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose, initialTab }) =
         const regMatch = raw.match(/\b[A-ZÅÄÖ]{3}\d{2}[A-Z0-9]\b/);
 
         if (regMatch && window.openVehicleProfile) {
+            if (isPopup && onClose) onClose();
             window.openVehicleProfile(regMatch[0]);
             return;
         }
@@ -569,8 +571,8 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose, initialTab }) =
 
     // 2. Den optimerade Firebase-anslutningen
     useEffect(() => {
-        const unsubscribe = window.db.collection("notes").orderBy("timestamp", "asc").onSnapshot(snap => {
-            const docs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const unsubscribe = window.db.collection("notes").orderBy("timestamp", "desc").limit(150).onSnapshot(snap => {
+            const docs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })).reverse();
             
             setMessages(docs);
 
@@ -1002,7 +1004,7 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose, initialTab }) =
             </div>
 
                 {/* FLOW (Meddelandelista) */}
-                <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto p-3 sm:p-4 pb-6 sm:pb-8 custom-scrollbar bg-transparent relative scroll-smooth">
+                <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4 pb-6 sm:pb-8 custom-scrollbar bg-transparent relative scroll-smooth">
                     {filter === 'image' ? (
                         <div className="flex flex-col h-full animate-in zoom-in duration-300">
                             {/* Flikar för Galleri */}
@@ -1119,6 +1121,10 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose, initialTab }) =
                                                         isNew={entry.isNew}
                                                         count={entry.count}
                                                         onOpen={handleSystemCardClick}
+                                                        onOpenVehicle={(reg) => {
+                                                            if (isPopup && onClose) onClose();
+                                                            if (window.openVehicleProfile) window.openVehicleProfile(reg);
+                                                        }}
                                                         onDelete={() => handleDeleteSystemIds(entry.ids)}
                                                     />
                                                 ))}
@@ -1253,7 +1259,7 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose, initialTab }) =
                                                         {/* ÄNDRAD TILL w-fit */}
                                                         <div className="relative w-fit max-w-full flex flex-col">
                                                         {isImage ? (
-                                                            <img src={msg.fileUrl || msg.image} className={`max-w-[240px] sm:max-w-[350px] max-h-[300px] object-cover block shadow-sm cursor-pointer border border-zinc-200 dark:border-white/10 ${isMe ? 'rounded-2xl rounded-tr-sm' : 'rounded-2xl rounded-tl-sm'}`} alt="Attachment" onClick={(e) => handleOpenImage(e, msg)} />
+                                                            <img loading="lazy" decoding="async" src={msg.fileUrl || msg.image} className={`max-w-[240px] sm:max-w-[350px] max-h-[300px] object-cover block shadow-sm cursor-pointer border border-zinc-200 dark:border-white/10 ${isMe ? 'rounded-2xl rounded-tr-sm' : 'rounded-2xl rounded-tl-sm'}`} alt="Attachment" onClick={(e) => handleOpenImage(e, msg)} />
                                                         ) : isAudio ? (
                                                             <div className={`px-2 py-2 shadow-sm flex flex-col ${isMe ? 'bg-orange-500 text-white' : 'bg-white dark:bg-[#1a2235] text-zinc-900 dark:text-zinc-100 border border-zinc-200/50 dark:border-white/5'} ${isMe ? (isSameSenderAsPrev ? 'rounded-2xl rounded-tr-[4px]' : 'rounded-2xl rounded-tr-[4px]') : (isSameSenderAsPrev ? 'rounded-2xl rounded-tl-[4px]' : 'rounded-2xl rounded-tl-[4px]')}`}>
                                                                 <audio controls src={msg.fileUrl} className="h-10 w-[200px] sm:w-[250px] rounded-lg" />
@@ -1398,11 +1404,11 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose, initialTab }) =
     
                         <div className={`flex-1 flex items-end transition-all min-h-[56px] overflow-hidden px-1 py-1 ${isRecording ? 'ring-2 ring-red-500/50 rounded-[32px]' : ''}`}>
                             
-                            {/* VÄNSTER: Plus-ikon */}
-                            {!isRecording && (
+                            {/* VÄNSTER: Plus-ikon (dold i AI-vyn) */}
+                            {!isRecording && chatTab !== 'ai' && (
                                 <div className="flex items-center shrink-0 h-[48px] px-1 animate-in fade-in zoom-in duration-200">
-                                    <label className="w-10 h-10 rounded-full cursor-pointer flex items-center justify-center transition-all text-zinc-700 dark:text-zinc-300 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10 active:scale-95">
-                                        <window.Icon name="plus" size={24} className="stroke-[1.5]" />
+                                    <label key="attach-btn" title="Bifoga fil eller bild" className="w-10 h-10 rounded-full cursor-pointer flex items-center justify-center transition-all text-zinc-700 dark:text-zinc-300 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10 active:scale-95">
+                                        <window.Icon key="plus" name="plus" size={24} className="stroke-[1.5]" />
                                         <input type="file" className="hidden" onChange={handleFile} />
                                     </label>
                                 </div>
@@ -1427,10 +1433,10 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose, initialTab }) =
                                     onKeyDown={handleKeyDown}
                                     onFocus={() => setIsFocused(true)}
                                     onBlur={() => setTimeout(() => setIsFocused(false), 200)}
-                                    placeholder={chatTab === 'ai' ? 'Ange bilmärke & felkod...' : 'Skriv ett meddelande...'}
+                                    placeholder={chatTab === 'ai' ? 'Märke & felkod...' : 'Skriv meddelande...'}
                                     rows={1}
                                     style={{ minHeight: '24px' }}
-                                    className="flex-1 bg-transparent border-none outline-none text-[16px] font-medium text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 resize-none custom-scrollbar py-3.5 px-2 self-center leading-snug"
+                                    className={`flex-1 bg-transparent border-none outline-none text-[16px] font-medium text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 resize-none no-scrollbar py-3.5 ${chatTab === 'ai' ? 'pl-4 pr-2' : 'px-2'} self-center leading-snug`}
                                 />
                             )}
                             
@@ -1448,9 +1454,9 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose, initialTab }) =
                                     </button>
                                 ) : (
                                     <>
-                                        {isMobile && (
+                                        {isMobile && chatTab !== 'ai' && (
                                             <label key="cam-btn" className="w-10 h-10 rounded-full cursor-pointer flex items-center justify-center text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-all active:scale-95">
-                                                <window.Icon name="camera" size={20} className="stroke-[1.5]" />
+                                                <window.Icon key="camera" name="camera" size={20} className="stroke-[1.5]" />
                                                 <input type="file" className="hidden" accept="image/*" capture="environment" onChange={handleFile} />
                                             </label>
                                         )}
