@@ -120,6 +120,136 @@ const MessageBubble = ({ text }) => {
     );
 };
 
+const renderSystemBody = (text) => {
+    if (!text) return null;
+    const tokenRegex = /(https?:\/\/[^\s]+|\*\*[^*]+\*\*|\b[A-ZÅÄÖ]{3}\d{2}[A-Z0-9]\b)/g;
+    return text.split(tokenRegex).map((part, i) => {
+        if (!part) return null;
+        if (/^https?:\/\//.test(part)) {
+            let label = part;
+            try {
+                const u = new URL(part);
+                label = u.hostname.replace(/^www\./i, '') + (u.pathname.length > 1 ? u.pathname.slice(0, 22) + (u.pathname.length > 22 ? '…' : '') : '');
+            } catch (e) {}
+            return (
+                <a
+                    key={i}
+                    href={part}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-zinc-700 dark:text-zinc-200 underline decoration-zinc-300 dark:decoration-white/20 underline-offset-2 hover:text-orange-500 hover:decoration-orange-500 transition-colors break-all"
+                >
+                    {label}
+                </a>
+            );
+        }
+        if (part.startsWith('**') && part.endsWith('**')) {
+            return <strong key={i} className="font-semibold text-zinc-900 dark:text-white">{part.slice(2, -2)}</strong>;
+        }
+        if (/^[A-ZÅÄÖ]{3}\d{2}[A-Z0-9]$/.test(part)) {
+            return (
+                <button
+                    key={i}
+                    type="button"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        if (window.openVehicleProfile) window.openVehicleProfile(part);
+                    }}
+                    className="inline font-semibold text-zinc-900 dark:text-zinc-100 hover:text-orange-500 transition-colors"
+                >
+                    {part}
+                </button>
+            );
+        }
+        return <span key={i}>{part}</span>;
+    });
+};
+
+const getSystemCategory = (title = '') => {
+    const lower = title.toLowerCase();
+    if (lower.includes('saknar') || lower.includes('glömda') || lower.includes('brist') || lower.includes('spillolja')) {
+        return { tag: 'Åtgärd', icon: 'alert-circle', color: 'text-amber-500' };
+    }
+    if (lower.includes('anteckning')) {
+        return { tag: 'Att göra', icon: 'check-square', color: 'text-blue-500' };
+    }
+    if (lower.includes('faktura') || lower.includes('månad')) {
+        return { tag: 'Ekonomi', icon: 'file-text', color: 'text-emerald-500' };
+    }
+    if (lower.includes('morgon') || lower.includes('förberedelse')) {
+        return { tag: 'Briefing', icon: 'sun', color: 'text-orange-500' };
+    }
+    return { tag: 'System', icon: 'bell', color: 'text-zinc-500 dark:text-zinc-400' };
+};
+
+const SystemNotificationCard = ({ msg, isNew, onDelete }) => {
+    const raw = (msg.text || '').trim();
+    const isTest = raw.startsWith('[TEST]');
+    const cleaned = isTest ? raw.replace(/^\[TEST\]\s*/i, '').trim() : raw;
+    const lines = cleaned.split('\n').filter(l => l.trim() !== '');
+    const title = (lines[0] || 'Systemnotis').replace(/\*\*/g, '').trim();
+    const body = lines.slice(1).join('\n').trim();
+    const cat = getSystemCategory(title);
+
+    return (
+        <div
+            id={`msg-${msg.id}`}
+            className={`group w-full px-3.5 py-2.5 transition-colors ${
+                isNew
+                    ? 'bg-orange-500/[0.03] dark:bg-orange-500/[0.05]'
+                    : 'hover:bg-zinc-50/80 dark:hover:bg-white/[0.02]'
+            }`}
+        >
+            <div className="flex items-start gap-2.5">
+                <div className={`w-7 h-7 rounded-lg bg-zinc-100/80 dark:bg-white/[0.05] flex items-center justify-center shrink-0 mt-0.5 ${cat.color}`}>
+                    <window.Icon name={cat.icon} size={14} />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                            {isNew && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" title="Ny notis" />
+                            )}
+                            <span className="text-[13px] font-semibold text-zinc-900 dark:text-white truncate">
+                                {title}
+                            </span>
+                            <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0">
+                                · {cat.tag}{isTest ? ' · Test' : ''}
+                            </span>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                                {getMessengerStyleTimestamp(msg.timestamp)}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    hapticFeedback();
+                                    onDelete(msg.id);
+                                }}
+                                title="Ta bort"
+                                className="w-5 h-5 -mr-1 rounded flex items-center justify-center text-zinc-300 dark:text-zinc-600 sm:opacity-0 sm:group-hover:opacity-100 hover:text-zinc-600 dark:hover:text-zinc-300 transition-all active:scale-90"
+                            >
+                                <window.Icon name="x" size={13} />
+                            </button>
+                        </div>
+                    </div>
+
+                    {body && (
+                        <div className="mt-0.5 text-[12.5px] text-zinc-600 dark:text-zinc-400 leading-snug whitespace-pre-wrap break-words">
+                            {renderSystemBody(body)}
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+};
+
 // --- 2. HUVUDKOMPONENT ---
 const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
     const [messages, setMessages] = useState([]);
@@ -143,6 +273,9 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
     const [chatTab, setChatTab] = useState('chat'); // 'chat' | 'system' | 'ai'
     const [tabMenuOpen, setTabMenuOpen] = useState(false);
     const [readTick, setReadTick] = useState(0);
+    const [prevSystemRead, setPrevSystemRead] = useState(() => parseInt(localStorage.getItem('autogrid_last_read_system') || '0', 10));
+    const [confirmClearSystem, setConfirmClearSystem] = useState(false);
+    const hasAutoCleanedSystem = useRef(false);
     
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     const scrollRef = useRef(null);
@@ -180,8 +313,45 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
     }, []);
 
     useEffect(() => {
+        if (chatTab === 'system') {
+            setPrevSystemRead(parseInt(localStorage.getItem('autogrid_last_read_system') || '0', 10));
+        }
+    }, [chatTab]);
+
+    useEffect(() => {
         markTabAsRead(chatTab);
     }, [chatTab, messages.length, markTabAsRead]);
+
+    useEffect(() => {
+        if (hasAutoCleanedSystem.current || messages.length === 0) return;
+        const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
+        const expired = messages.filter(m => (m.sender === 'AutoGrid_System' || m.isSystem) && getMsgTimeMs(m) > 0 && getMsgTimeMs(m) < cutoff);
+        hasAutoCleanedSystem.current = true;
+        if (expired.length === 0) return;
+        const batch = window.db.batch();
+        expired.forEach(m => batch.delete(window.db.collection("notes").doc(m.id)));
+        batch.commit().catch(err => console.error("Auto-cleanup error:", err));
+    }, [messages]);
+
+    useEffect(() => {
+        if (!confirmClearSystem) return;
+        const t = setTimeout(() => setConfirmClearSystem(false), 3000);
+        return () => clearTimeout(t);
+    }, [confirmClearSystem]);
+
+    const handleClearAllSystem = async () => {
+        hapticFeedback();
+        if (!confirmClearSystem) {
+            setConfirmClearSystem(true);
+            return;
+        }
+        setConfirmClearSystem(false);
+        const systemDocs = messages.filter(m => m.sender === 'AutoGrid_System' || m.isSystem);
+        if (systemDocs.length === 0) return;
+        const batch = window.db.batch();
+        systemDocs.forEach(m => batch.delete(window.db.collection("notes").doc(m.id)));
+        await batch.commit();
+    };
 
     useEffect(() => {
         const handleOutsideTabMenu = (e) => {
@@ -247,7 +417,11 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
     useEffect(() => {
         // Körs varje gång vi byter galleri-vy ELLER slår av/på AI-filtret
         if (filter === 'all') {
-            setTimeout(() => scrollToBottom(false), 100);
+            if (chatTab === 'system') {
+                if (scrollRef.current) scrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+            } else {
+                setTimeout(() => scrollToBottom(false), 100);
+            }
         }
     }, [filter, chatTab, scrollToBottom]);
 
@@ -612,8 +786,8 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
 
                 {/* DEN MAGISKA BLUR-BAKGRUNDEN - Nu dynamisk beroende på vy! */}
                 <div 
-                    className={`absolute top-0 left-0 right-0 ${filter === 'all' ? 'h-[140px]' : 'h-[64px] border-b border-zinc-200/50 dark:border-white/5'} bg-[#f0f2f5]/80 dark:bg-[#0f1522]/80 backdrop-blur-xl -z-10 transition-all duration-300`}
-                    style={filter === 'all' ? { 
+                    className={`absolute top-0 left-0 right-0 ${filter === 'all' && chatTab !== 'system' ? 'h-[140px]' : 'h-[58px]'} bg-[#f0f2f5]/90 dark:bg-[#0f1522]/90 backdrop-blur-xl -z-10 transition-all duration-300`}
+                    style={filter === 'all' && chatTab !== 'system' ? { 
                         WebkitMaskImage: 'linear-gradient(to bottom, black 64px, transparent 100%)', 
                         maskImage: 'linear-gradient(to bottom, black 64px, transparent 100%)' 
                     } : {}}
@@ -726,19 +900,38 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
 
                     {/* HÖGER: Rena ikoner utan cirkelramar */}
                     <div className="flex items-center gap-1 shrink-0">
-                        <button
-                            type="button"
-                            onClick={() => handleFilterChange(filter === 'image' ? 'all' : 'image')}
-                            title={filter === 'image' ? 'Tillbaka till chatten' : 'Media & länkar'}
-                            className={`h-9 px-2.5 flex items-center gap-1.5 rounded-xl text-[12px] font-semibold transition-colors active:scale-95 ${
-                                filter === 'image'
-                                    ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
-                                    : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
-                            }`}
-                        >
-                            <window.Icon name={filter === 'image' ? 'message-square' : 'image'} size={18} />
-                            <span className="hidden sm:inline">{filter === 'image' ? 'Chatt' : 'Media'}</span>
-                        </button>
+                        {chatTab === 'system' ? (
+                            messages.some(m => m.sender === 'AutoGrid_System' || m.isSystem) && (
+                                <button
+                                    key="clear-system-btn"
+                                    type="button"
+                                    onClick={handleClearAllSystem}
+                                    className={`h-8 px-3 flex items-center gap-1.5 rounded-full text-[12px] font-semibold transition-all active:scale-95 ${
+                                        confirmClearSystem
+                                            ? 'bg-red-500 text-white shadow-sm'
+                                            : 'bg-zinc-200/60 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-white/10'
+                                    }`}
+                                >
+                                    <window.Icon key={confirmClearSystem ? 'trash-2' : 'check-check'} name={confirmClearSystem ? 'trash-2' : 'check-check'} size={13} />
+                                    <span>{confirmClearSystem ? 'Bekräfta' : 'Rensa alla'}</span>
+                                </button>
+                            )
+                        ) : (
+                            <button
+                                key="media-toggle-btn"
+                                type="button"
+                                onClick={() => handleFilterChange(filter === 'image' ? 'all' : 'image')}
+                                title={filter === 'image' ? 'Tillbaka till chatten' : 'Media & länkar'}
+                                className={`h-9 px-2.5 flex items-center gap-1.5 rounded-xl text-[12px] font-semibold transition-colors active:scale-95 ${
+                                    filter === 'image'
+                                        ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
+                                        : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                                }`}
+                            >
+                                <window.Icon key={filter === 'image' ? 'message-square' : 'image'} name={filter === 'image' ? 'message-square' : 'image'} size={18} />
+                                <span className="hidden sm:inline">{filter === 'image' ? 'Chatt' : 'Media'}</span>
+                            </button>
+                        )}
 
                         {isPopup && (
                             <button
@@ -807,13 +1000,69 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                                 ))}
                             </div>
                         </div>
+                    ) : chatTab === 'system' ? (
+                        (() => {
+                            const systemMsgs = messages
+                                .filter(msg => msg.sender === 'AutoGrid_System' || msg.isSystem)
+                                .slice()
+                                .reverse();
+
+                            if (systemMsgs.length === 0) {
+                                return (
+                                    <div className="h-full min-h-[300px] flex flex-col items-center justify-center text-center px-6 animate-in fade-in duration-300">
+                                        <div className="w-11 h-11 rounded-xl bg-white dark:bg-[#161e2e] border border-zinc-200/80 dark:border-white/10 flex items-center justify-center text-emerald-500 shadow-2xs mb-3">
+                                            <window.Icon name="check-circle-2" size={22} />
+                                        </div>
+                                        <div className="text-[13.5px] font-semibold text-zinc-900 dark:text-white tracking-tight">
+                                            Allt är i sin ordning
+                                        </div>
+                                        <div className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5 max-w-[240px]">
+                                            Inga aktiva briefings eller systemvarningar just nu.
+                                        </div>
+                                    </div>
+                                );
+                            }
+
+                            const grouped = [];
+                            systemMsgs.forEach(msg => {
+                                const label = getDateLabel(msg.timestamp) || 'ÖVRIGT';
+                                const last = grouped[grouped.length - 1];
+                                if (last && last.label === label) last.items.push(msg);
+                                else grouped.push({ label, items: [msg] });
+                            });
+
+                            return (
+                                <div className="max-w-2xl mx-auto w-full space-y-4 pt-0.5 pb-6">
+                                    {grouped.map(group => (
+                                        <div key={group.label}>
+                                            <div className="px-1 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                                                {group.label}
+                                            </div>
+                                            <div className="rounded-xl bg-white dark:bg-[#161e2e] border border-zinc-200/80 dark:border-white/[0.07] divide-y divide-zinc-100 dark:divide-white/[0.05] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                                                {group.items.map(msg => (
+                                                    <SystemNotificationCard
+                                                        key={msg.id}
+                                                        msg={msg}
+                                                        isNew={getMsgTimeMs(msg) > prevSystemRead}
+                                                        onDelete={(id) => window.db.collection("notes").doc(id).delete()}
+                                                    />
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ))}
+
+                                    <div className="pt-2 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
+                                        Notiser äldre än 14 dagar rensas automatiskt
+                                    </div>
+                                </div>
+                            );
+                        })()
                     ) : (
                         <div className="flex flex-col gap-1 pb-16 relative">
                             {messages.filter(msg => {
                                 const isAiMessage = msg.sender === 'AutoGrid_AI' || msg.isAiTrigger;
                                 const isSystemMessage = msg.sender === 'AutoGrid_System' || msg.isSystem;
                                 if (chatTab === 'ai') return isAiMessage;
-                                if (chatTab === 'system') return isSystemMessage;
                                 return !isAiMessage && !isSystemMessage;
                             }).map((msg, index, filteredMessages) => {
                                 const isMe = msg.sender === user.email;
@@ -821,6 +1070,16 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                                 const isAudio = msg.type === 'audio';
                                 const isAi = msg.sender === 'AutoGrid_AI';
                                 const isSystem = msg.sender === 'AutoGrid_System' || msg.isSystem;
+
+                                if (chatTab === 'system') {
+                                    return (
+                                        <SystemNotificationCard
+                                            key={msg.id}
+                                            msg={msg}
+                                            onDelete={(id) => window.db.collection("notes").doc(id).delete()}
+                                        />
+                                    );
+                                }
                                 
                                 let currentLabel = "";
                                 if (msg.timestamp) {
@@ -1011,7 +1270,7 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                 </div>
 
                 {/* SCROLL TO BOTTOM BUTTON */}
-                {showScrollBottom && (
+                {showScrollBottom && chatTab !== 'system' && (
                     <button onClick={() => scrollToBottom(true)} className="absolute bottom-24 right-6 w-10 h-10 bg-white dark:bg-[#1a2235] border border-zinc-200 dark:border-white/10 rounded-full shadow-xl flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-orange-500 hover:scale-105 transition-all z-40 animate-in fade-in slide-in-from-bottom-5">
                         <window.Icon name="chevron-down" size={24} />
                         {unreadCount > 0 && (
@@ -1024,6 +1283,7 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
 
                 {/* FOOTER / INPUT */}
                 {/* GEMINI-STYLE FOOTER / INPUT */}
+                {chatTab !== 'system' && filter === 'all' && (
                 <div className="absolute bottom-0 left-0 right-0 z-[100] pb-4 sm:pb-6 px-3 sm:px-4 pointer-events-none flex flex-col justify-end">
 
                     {/* REDIGERINGS/SVAR-BAR */}
@@ -1080,7 +1340,7 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                                     onKeyDown={handleKeyDown}
                                     onFocus={() => setIsFocused(true)}
                                     onBlur={() => setTimeout(() => setIsFocused(false), 200)}
-                                    placeholder="Fråga AutoGrid AI..."
+                                    placeholder={chatTab === 'ai' ? 'Ange bilmärke & felkod...' : 'Skriv ett meddelande...'}
                                     rows={1}
                                     style={{ minHeight: '24px' }}
                                     className="flex-1 bg-transparent border-none outline-none text-[16px] font-medium text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 resize-none custom-scrollbar py-3.5 px-2 self-center leading-snug"
@@ -1116,6 +1376,7 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                         </div>
                     </form>
                 </div>
+                )}
             </div>
             
             {/* LIGHTBOX */}
