@@ -337,7 +337,7 @@ window.ActivityAndWeatherWidget = React.memo(({ allJobs }) => {
     );
 });
 
-window.VehicleDataIcon = React.memo(({ job, isDesktop }) => {
+window.VehicleDataIcon = React.memo(({ job, isDesktop, spec }) => {
     const [hasData, setHasData] = React.useState(false);
     const [pulse, setPulse] = React.useState(false);
 
@@ -352,9 +352,14 @@ window.VehicleDataIcon = React.memo(({ job, isDesktop }) => {
         };
 
         const localHasData = isValid(job.bilmodell) || isValid(job.motorkod) || isValid(job.vin) || isValid(job.miltal) || isValid(job.årsmodell) || checkOil(job.oljevolym);
-
         if (localHasData) {
             setHasData(true);
+            return;
+        }
+
+        if (spec !== undefined) {
+            const registryHasData = spec ? (isValid(spec.model) || isValid(spec.engine) || isValid(spec.vin) || isValid(spec.mileage) || isValid(spec.year) || checkOil(spec.oil)) : false;
+            setHasData(registryHasData);
             return;
         }
 
@@ -376,7 +381,7 @@ window.VehicleDataIcon = React.memo(({ job, isDesktop }) => {
         });
 
         return () => unsubscribe();
-    }, [job.id, job.regnr, job.bilmodell, job.motorkod, job.vin, job.miltal, job.årsmodell, job.oljevolym, hasData]);
+    }, [job.id, job.regnr, job.bilmodell, job.motorkod, job.vin, job.miltal, job.årsmodell, job.oljevolym, spec]);
 
     React.useEffect(() => {
         if (hasData && window.lucide) window.lucide.createIcons();
@@ -426,7 +431,7 @@ const getLocalBrand = (text1, text2) => {
     return null;
 };
 
-window.CustomerAvatar = React.memo(({ job }) => {
+window.CustomerAvatar = React.memo(({ job, spec }) => {
     const [brand, setBrand] = React.useState(null);
     const [hasDbData, setHasDbData] = React.useState(false); 
 
@@ -434,6 +439,19 @@ window.CustomerAvatar = React.memo(({ job }) => {
         if (job.bilmodell) {
             const initialBrand = getLocalBrand(job.bilmodell);
             if (initialBrand) setBrand(initialBrand);
+        }
+        if (spec !== undefined) {
+            if (spec) {
+                setHasDbData(true);
+                if (spec.brand_manual) setBrand(spec.brand_manual);
+                else {
+                    const foundBrand = getLocalBrand(spec.model, spec.fabrikat);
+                    if (foundBrand) setBrand(foundBrand);
+                }
+            } else {
+                setHasDbData(false);
+            }
+            return;
         }
         const regnr = job.regnr ? job.regnr.toUpperCase().trim() : null;
         if (!regnr || !window.db) return;
@@ -450,7 +468,7 @@ window.CustomerAvatar = React.memo(({ job }) => {
             }
         });
         return () => unsubscribe();
-    }, [job.regnr, job.bilmodell]);
+    }, [job.regnr, job.bilmodell, spec]);
 
     React.useEffect(() => {
         if (hasDbData && !brand && window.lucide) window.lucide.createIcons();
@@ -468,7 +486,7 @@ window.CustomerAvatar = React.memo(({ job }) => {
             
             {brand ? (
                 <div className="absolute -bottom-2 -right-2 w-[26px] h-[26px] bg-white dark:bg-[#1e293b] rounded-full border border-zinc-200 dark:border-white/10 shadow-sm flex items-center justify-center p-[3px] overflow-hidden animate-in zoom-in duration-300 z-20">
-                    <img src={`https://cdn.simpleicons.org/${brand}`} className="w-full h-full object-contain opacity-80 dark:invert transition-opacity hover:opacity-100" alt={brand} onError={(e) => e.target.style.display = 'none'} />
+                    <img loading="lazy" decoding="async" src={`https://cdn.simpleicons.org/${brand}`} className="w-full h-full object-contain opacity-80 dark:invert transition-opacity hover:opacity-100" alt={brand} onError={(e) => e.target.style.display = 'none'} />
                 </div>
             ) : 
             hasDbData ? (
@@ -484,10 +502,10 @@ window.CustomerAvatar = React.memo(({ job }) => {
 // dashboard.js - Uppdaterad MobileJobCard (Förbättrad mobilvy)
 
 const mobileCardPropsAreEqual = (prev, next) => {
-    return prev.job === next.job && prev.job.status === next.job.status && prev.job.datum === next.job.datum;
+    return prev.job === next.job && prev.job.status === next.job.status && prev.job.datum === next.job.datum && prev.spec === next.spec;
 };
 
-window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
+window.MobileJobCard = React.memo(({ job, spec, setView, onOpenHistory }) => {
     const [menuOpen, setMenuOpen] = React.useState(false);
     const [copied, setCopied] = React.useState(false);
     const [confirmKlar, setConfirmKlar] = React.useState(false);
@@ -500,6 +518,11 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
     const [copiedVin, setCopiedVin] = React.useState(false);
 
     React.useEffect(() => {
+        if (spec !== undefined) {
+            setDisplayModel((spec && spec.model) || job.bilmodell || '');
+            setDisplayVin((spec && spec.vin) || job.vin || '');
+            return;
+        }
         setDisplayModel(job.bilmodell || '');
         setDisplayVin(job.vin || '');
         const regnr = job.regnr ? job.regnr.toUpperCase().trim() : null;
@@ -513,7 +536,7 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
             }
         });
         return () => unsubscribe();
-    }, [job.regnr, job.bilmodell, job.vin]);
+    }, [job.regnr, job.bilmodell, job.vin, spec]);
 
     React.useEffect(() => {
         setOptimisticStatus(null);
@@ -578,7 +601,7 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
     return (
         <div
             onClick={handleCardClick}
-            className={`w-full relative active:scale-[0.98] transition-all duration-150 overflow-hidden mb-3 group cursor-pointer border rounded-xl bg-white dark:bg-[#1e293b] flex flex-col select-none
+            className={`cv-card w-full relative active:scale-[0.98] transition-transform duration-150 overflow-hidden mb-3 group cursor-pointer border rounded-xl bg-white dark:bg-[#1e293b] flex flex-col select-none
                 ${isUrgentDate && !isDone ? 'border-orange-400 dark:border-orange-500/50 shadow-[0_4px_14px_rgba(249,115,22,0.2)]' : 
                   'border-zinc-300 dark:border-white/10 shadow-[0_4px_14px_rgba(0,0,0,0.1)] dark:shadow-[0_8px_30px_rgba(0,0,0,0.4)]'}
             `}
@@ -591,14 +614,21 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                     {/* VÄNSTER SIDA AV IDENTITET: Avatar, Kundnamn, Chnr */}
                     <div className="flex items-start gap-2.5 min-w-0 pr-2 flex-1">
                         <div className="mt-0.5 shrink-0">
-                            <window.CustomerAvatar job={job} />
+                            <window.CustomerAvatar job={job} spec={spec} />
                         </div>
                         
                         <div className="flex flex-col min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                <span className="text-[14.5px] font-bold tracking-tight truncate text-zinc-900 dark:text-white group-hover:text-orange-500 transition-colors shrink-0 max-w-[50%] sensitive-data">
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (job.kundnamn) setView('CUSTOMERS', { search: job.kundnamn, customer: job.kundnamn });
+                                    }}
+                                    className="text-left text-[14.5px] font-bold tracking-tight truncate text-zinc-900 dark:text-white hover:text-orange-500 active:text-orange-500 transition-colors shrink-0 max-w-[50%] sensitive-data"
+                                >
                                     {job.kundnamn}
-                                </span>
+                                </button>
                                 {displayModel && displayModel !== '-' && (
                                     <span className="text-[12px] font-medium text-zinc-600 dark:text-zinc-300 truncate pt-[1.5px]">
                                         <span className="mr-1.5 text-zinc-300 dark:text-zinc-600 font-light">/</span>
@@ -638,7 +668,7 @@ window.MobileJobCard = React.memo(({ job, setView, onOpenHistory }) => {
                         
                         {/* 1. Fordonsdata (Grön skiftnyckel) */}
                         <div className="flex items-center justify-center mr-0.5">
-                            <window.VehicleDataIcon job={job} isDesktop={false} />
+                            <window.VehicleDataIcon job={job} isDesktop={false} spec={spec} />
                         </div>
                         
                         {/* 2. Text-etiketten (BOKAD, KLAR etc) */}
@@ -1011,9 +1041,9 @@ window.TaskFormatter = React.memo(({ text, isDone }) => {
 });
 
 // --- DASHBOARD WIDGETS (Auto-scroll till Öppna ordrar) ---
-window.DashboardWidgets = React.memo(({ allJobs, setView, activeFilter, setActiveFilter }) => {
+window.DashboardWidgets = React.memo(({ allJobs, allLagerItems = [], setView, activeFilter, setActiveFilter }) => {
     const [tasks, setTasks] = React.useState([]);
-    const [lagerItems, setLagerItems] = React.useState([]);
+    const lagerItems = allLagerItems;
     const [newTask, setNewTask] = React.useState('');
     const [orderSearch, setOrderSearch] = React.useState('');
     const [vehicleSearch, setVehicleSearch] = React.useState('');
@@ -1051,11 +1081,7 @@ window.DashboardWidgets = React.memo(({ allJobs, setView, activeFilter, setActiv
             window.dashboardTasks = list;
         });
 
-        const unsubLager = window.db.collection("lager").onSnapshot(snap => {
-            setLagerItems(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-        });
-
-        return () => { unsubTasks(); unsubLager(); };
+        return () => unsubTasks();
     }, []);
 
     React.useEffect(() => {
@@ -1063,7 +1089,7 @@ window.DashboardWidgets = React.memo(({ allJobs, setView, activeFilter, setActiv
             if (window.lucide) window.lucide.createIcons();
         }, 50);
         return () => clearTimeout(timer);
-    });
+    }, [tasks.length, orderSearch, vehicleSearch, partSearch, activeFilter]);
 
     // NYTT: Smart scroll som fokuserar på rätt widget beroende på vald flik
     React.useEffect(() => {
@@ -1383,7 +1409,7 @@ window.DashboardWidgets = React.memo(({ allJobs, setView, activeFilter, setActiv
 
 // Hjälpkomponent för att hämta VIN, Märke och Modell i kompakt vy
 // Hjälpkomponent för att hämta VIN, Märke och Modell i kompakt vy
-window.CompactVehicleCells = React.memo(({ job }) => {
+window.CompactVehicleCells = React.memo(({ job, spec }) => {
     const [specs, setSpecs] = React.useState({
         vin: job.vin || '',
         brand: '',
@@ -1395,6 +1421,16 @@ window.CompactVehicleCells = React.memo(({ job }) => {
 
     React.useEffect(() => {
         const localBrand = getLocalBrand(job.bilmodell, '');
+        if (spec !== undefined) {
+            const foundBrand = spec ? (spec.fabrikat || spec.brand_manual || getLocalBrand(spec.model, spec.fabrikat) || localBrand || '') : (localBrand || '');
+            setSpecs({
+                vin: (spec && spec.vin) || job.vin || '',
+                brand: foundBrand.toUpperCase(),
+                model: (spec && spec.model) || job.bilmodell || ''
+            });
+            return;
+        }
+
         setSpecs(prev => ({
             ...prev,
             vin: job.vin || prev.vin,
@@ -1417,7 +1453,7 @@ window.CompactVehicleCells = React.memo(({ job }) => {
             }
         });
         return () => unsubscribe();
-    }, [job.regnr, job.bilmodell, job.vin]);
+    }, [job.regnr, job.bilmodell, job.vin, spec]);
 
     // NYTT: Klick- och kopieringsfunktion för chassinumret
     const handleCopyVin = React.useCallback((e, vinText, jobId) => {
@@ -1459,6 +1495,7 @@ window.CompactVehicleCells = React.memo(({ job }) => {
 
 window.DashboardView = React.memo(({
     allJobs,
+    allLagerItems = [],
     filteredJobs, setEditingJob, setView,
     activeFilter, setActiveFilter, statusCounts,
     globalSearch, setGlobalSearch,
@@ -1842,7 +1879,7 @@ window.DashboardView = React.memo(({
 
                 {/* ENDAST DEN NYA WIDGET-VYN */}
                 {showTopWidgets && (
-                    <window.DashboardWidgets allJobs={allJobs} setView={setView} activeFilter={activeFilter} setActiveFilter={setActiveFilter} />
+                    <window.DashboardWidgets allJobs={allJobs} allLagerItems={allLagerItems} setView={setView} activeFilter={activeFilter} setActiveFilter={setActiveFilter} />
                 )}
 
                 <div className="flex flex-col flex-1 pb-10 relative">
@@ -2303,7 +2340,19 @@ window.DashboardView = React.memo(({
 
                                                             {/* Kund */}
                                                             <td className="px-3.5 py-3 text-zinc-800 dark:text-zinc-200 uppercase max-w-[170px] truncate sensitive-data">
-                                                                {job.kundnamn || ''}
+                                                                {job.kundnamn ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            setView('CUSTOMERS', { search: job.kundnamn, customer: job.kundnamn });
+                                                                        }}
+                                                                        title="Öppna kundkort"
+                                                                        className="text-left uppercase truncate max-w-full hover:text-orange-500 hover:underline underline-offset-2 transition-colors cursor-pointer"
+                                                                    >
+                                                                        {job.kundnamn}
+                                                                    </button>
+                                                                ) : ''}
                                                             </td>
 
                                                             {/* Reg.nr (Klicka för att kopiera utan att fälla ihop raden) */}
@@ -2352,7 +2401,7 @@ window.DashboardView = React.memo(({
                                                             </td>
 
                                                             {/* Chnr, Märke, Modell */}
-                                                            <window.CompactVehicleCells job={job} />
+                                                            <window.CompactVehicleCells job={job} spec={specsMap[(job.regnr || '').toUpperCase().trim()] || null} />
 
                                                             {/* Pris */}
                                                             <td className="px-3.5 py-3 text-right whitespace-nowrap sensitive-data">
@@ -2513,11 +2562,19 @@ window.DashboardView = React.memo(({
                                                                     <td className="pl-4 pr-2 py-3.5 align-middle relative">
                                                                         <div className={`absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-orange-500 transition-opacity rounded-r-full shadow-[0_0_8px_rgba(249,115,22,0.5)] ${isSpaciousExpanded ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}></div>
                                                                         <div className="flex items-center gap-3.5">
-                                                                            <window.CustomerAvatar job={job} />
+                                                                            <window.CustomerAvatar job={job} spec={specsMap[(job.regnr || '').toUpperCase().trim()] || null} />
                                                                             <div className="min-w-0">
-                                                                                <div className="text-[14px] font-bold text-zinc-900 dark:text-white leading-tight group-hover:text-orange-500 transition-colors truncate sensitive-data">
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        if (job.kundnamn) setView('CUSTOMERS', { search: job.kundnamn, customer: job.kundnamn });
+                                                                                    }}
+                                                                                    title="Öppna kundkort"
+                                                                                    className="text-left text-[14px] font-bold text-zinc-900 dark:text-white leading-tight hover:text-orange-500 hover:underline underline-offset-2 transition-colors truncate max-w-full block sensitive-data cursor-pointer"
+                                                                                >
                                                                                     {job.kundnamn}
-                                                                                </div>
+                                                                                </button>
                                                                             </div>
                                                                         </div>
                                                                     </td>
@@ -2635,7 +2692,7 @@ window.DashboardView = React.memo(({
                                                                     <td className="pl-2 pr-4 py-3.5 align-middle text-right relative w-[150px]">
                                                                         {/* Skiftnyckeln syns som standard, döljs mjukt vid hovring */}
                                                                         <div className="absolute inset-y-0 right-6 flex items-center justify-end group-hover:opacity-0 transition-opacity duration-200">
-                                                                            <window.VehicleDataIcon job={job} isDesktop={true} />
+                                                                            <window.VehicleDataIcon job={job} isDesktop={true} spec={specsMap[(job.regnr || '').toUpperCase().trim()] || null} />
                                                                         </div>
                                                                         <div className="opacity-0 group-hover:opacity-100 transition-all duration-200 ease-out flex justify-end items-center gap-1.5 relative z-10 scale-95 group-hover:scale-100">
                                                                             {job.status !== 'KLAR' && (
@@ -2967,7 +3024,7 @@ window.DashboardView = React.memo(({
                                                 
                                                 {showWaitingJobs && (
                                                     <div className="animate-in slide-in-from-top-2 fade-in duration-300">
-                                                        <MobileJobCard job={job} setView={setView} onOpenHistory={handleOpenHistory} />
+                                                        <MobileJobCard job={job} spec={specsMap[(job.regnr || '').toUpperCase().trim()] || null} setView={setView} onOpenHistory={handleOpenHistory} />
                                                     </div>
                                                 )}
                                             </React.Fragment>
@@ -2984,7 +3041,7 @@ window.DashboardView = React.memo(({
                                                     </h3>
                                                 </div>
                                             )}
-                                            <MobileJobCard job={job} setView={setView} onOpenHistory={handleOpenHistory} />
+                                            <MobileJobCard job={job} spec={specsMap[(job.regnr || '').toUpperCase().trim()] || null} setView={setView} onOpenHistory={handleOpenHistory} />
                                         </React.Fragment>
                                     );
                                 });
