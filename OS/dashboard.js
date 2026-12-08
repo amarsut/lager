@@ -1043,7 +1043,8 @@ window.TaskFormatter = React.memo(({ text, isDone }) => {
 // --- DASHBOARD WIDGETS (Auto-scroll till Öppna ordrar) ---
 window.DashboardWidgets = React.memo(({ allJobs, allLagerItems = [], setView, activeFilter, setActiveFilter }) => {
     const [tasks, setTasks] = React.useState([]);
-    const lagerItems = allLagerItems;
+    const [fallbackLager, setFallbackLager] = React.useState([]);
+    const lagerItems = allLagerItems.length > 0 ? allLagerItems : fallbackLager;
     const [newTask, setNewTask] = React.useState('');
     const [orderSearch, setOrderSearch] = React.useState('');
     const [vehicleSearch, setVehicleSearch] = React.useState('');
@@ -1081,8 +1082,18 @@ window.DashboardWidgets = React.memo(({ allJobs, allLagerItems = [], setView, ac
             window.dashboardTasks = list;
         });
 
-        return () => unsubTasks();
-    }, []);
+        let unsubLager = () => {};
+        if (allLagerItems.length === 0) {
+            unsubLager = window.db.collection("lager").onSnapshot(snap => {
+                setFallbackLager(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+            }, () => {});
+        }
+
+        return () => {
+            unsubTasks();
+            unsubLager();
+        };
+    }, [allLagerItems.length]);
 
     React.useEffect(() => {
         const timer = setTimeout(() => {
@@ -1164,8 +1175,7 @@ window.DashboardWidgets = React.memo(({ allJobs, allLagerItems = [], setView, ac
         return res.slice(0, 15);
     }, [lagerItems, partSearch]);
 
-    // FIX: Korten fyller ut skärmens höjd på mobilen (100dvh - marginaler), men behåller h-[340px] på dator (lg:h-[340px])
-    const cardClass = "bg-white dark:bg-[#1e293b] rounded-2xl border border-zinc-200/80 dark:border-white/10 p-3.5 sm:p-4 shadow-sm hover:shadow-md transition-shadow flex flex-col h-[calc(85dvh-200px)] sm:h-[340px] w-[88vw] sm:w-[350px] lg:w-[400px] shrink-0 snap-start";
+    const cardClass = "bg-white dark:bg-[#1e293b] rounded-2xl border border-zinc-200/80 dark:border-white/10 p-3.5 sm:p-4 shadow-sm hover:shadow-md transition-shadow flex flex-col h-[calc(85dvh-200px)] sm:h-[340px] lg:h-[270px] w-[88vw] sm:w-[350px] lg:w-[400px] shrink-0 snap-start";
 
     return (
         <div className="mb-6 lg:mb-8 animate-in slide-in-from-top-4 fade-in duration-300">
