@@ -423,15 +423,15 @@ const VehicleProfile = ({ v, highlightId, onClose, setView }) => {
     }, [specs.model, specs.effekt]);
 
     return (
-        <div className="fixed inset-0 z-[400] flex justify-end animate-in fade-in duration-300">
-            {/* Mörk overlay */}
-            <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm cursor-default" onClick={onClose}></div>
+        <div className="fixed inset-0 z-[400] flex justify-end sm:p-3 animate-in fade-in duration-200">
+            {/* Mjukare overlay */}
+            <div className="absolute inset-0 bg-black/25 dark:bg-black/45 backdrop-blur-[2px] cursor-default" onClick={onClose}></div>
             
-            {/* DRAWER (Hela rullar som ett dokument) */}
+            {/* SVÄVANDE DRAWER (Helskärm på mobil, svävande med rundade hörn på desktop) */}
             <div 
                 onTouchStart={handleTouchStart} 
                 onTouchEnd={handleTouchEnd} 
-                className="relative w-full sm:w-[480px] md:w-[560px] lg:w-[640px] h-full bg-zinc-50 dark:bg-slate-900 text-slate-900 dark:text-slate-200 shadow-[-10px_0_40px_rgba(0,0,0,0.5)] animate-in slide-in-from-right duration-300 overflow-y-auto custom-scroll"
+                className="relative w-full sm:w-[480px] md:w-[560px] lg:w-[640px] h-full sm:rounded-2xl sm:border border-zinc-200/80 dark:border-white/10 bg-zinc-50 dark:bg-slate-900 text-slate-900 dark:text-slate-200 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] animate-in slide-in-from-right-4 duration-200 overflow-y-auto overscroll-contain custom-scroll"
             >
                 {/* STÄNG/NYTT ARBETE/HELSKÄRM KNAPPAR */}
                 <div className="absolute top-4 sm:top-5 right-3 sm:right-5 flex gap-2 z-20">
@@ -1072,18 +1072,27 @@ const VehicleProfile = ({ v, highlightId, onClose, setView }) => {
 // ==========================================
 // KVARVARANDE KOD (VehicleProfileLoader & GarageView) ÄR EXAKT SOM DIN ORIGINALFIL
 // ==========================================
-window.VehicleProfileLoader = ({ regnr, highlightId, onClose, setView }) => {
+window.VehicleProfileLoader = ({ regnr, highlightId, allJobs, onClose, setView }) => {
     const [d, setD] = React.useState(null);
 
     React.useEffect(() => {
         if(!regnr || !window.db) return;
 
         let isMounted = true;
+        const cleanRegUpper = String(regnr).toUpperCase().replace(/\s+/g, '');
 
-        window.db.collection('jobs').where('regnr','==',regnr).get().then(async (s) => {
+        const loadJobs = async () => {
+            if (Array.isArray(allJobs) && allJobs.length > 0) {
+                return allJobs
+                    .filter(x => !x.deleted && String(x.regnr || '').toUpperCase().replace(/\s+/g, '') === cleanRegUpper)
+                    .sort((a,b) => (b.datum||'').localeCompare(a.datum||''));
+            }
+            const s = await window.db.collection('jobs').where('regnr','==',regnr).get();
+            return s.docs.map(doc=>({id:doc.id,...doc.data()})).filter(x=>!x.deleted).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
+        };
+
+        loadJobs().then(async (j) => {
             if (!isMounted) return;
-            
-            const j = s.docs.map(doc=>({id:doc.id,...doc.data()})).filter(x=>!x.deleted).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
             
             let baseData = {
                 regnr: regnr,
