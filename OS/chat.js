@@ -174,6 +174,9 @@ const getSystemCategory = (title = '') => {
     if (lower.includes('anteckning')) {
         return { tag: 'Att göra', icon: 'check-square', color: 'text-blue-500' };
     }
+    if (lower.includes('återkomst') || lower.includes('service')) {
+        return { tag: 'Återkomst', icon: 'calendar-clock', color: 'text-violet-500' };
+    }
     if (lower.includes('faktura') || lower.includes('månad')) {
         return { tag: 'Ekonomi', icon: 'file-text', color: 'text-emerald-500' };
     }
@@ -183,7 +186,7 @@ const getSystemCategory = (title = '') => {
     return { tag: 'System', icon: 'bell', color: 'text-zinc-500 dark:text-zinc-400' };
 };
 
-const SystemNotificationCard = ({ msg, isNew, onDelete }) => {
+const SystemNotificationCard = ({ msg, isNew, count = 1, onDelete, onOpen }) => {
     const raw = (msg.text || '').trim();
     const isTest = raw.startsWith('[TEST]');
     const cleaned = isTest ? raw.replace(/^\[TEST\]\s*/i, '').trim() : raw;
@@ -195,10 +198,11 @@ const SystemNotificationCard = ({ msg, isNew, onDelete }) => {
     return (
         <div
             id={`msg-${msg.id}`}
-            className={`group w-full px-3.5 py-2.5 transition-colors ${
+            onClick={() => onOpen && onOpen(msg)}
+            className={`group w-full px-3.5 py-2.5 transition-all cursor-pointer ${
                 isNew
-                    ? 'bg-orange-500/[0.03] dark:bg-orange-500/[0.05]'
-                    : 'hover:bg-zinc-50/80 dark:hover:bg-white/[0.02]'
+                    ? 'bg-orange-500/[0.03] dark:bg-orange-500/[0.05] hover:bg-orange-500/[0.06] dark:hover:bg-orange-500/[0.08]'
+                    : 'opacity-75 hover:opacity-100 hover:bg-zinc-50/80 dark:hover:bg-white/[0.02]'
             }`}
         >
             <div className="flex items-start gap-2.5">
@@ -215,6 +219,11 @@ const SystemNotificationCard = ({ msg, isNew, onDelete }) => {
                             <span className="text-[13px] font-semibold text-zinc-900 dark:text-white truncate">
                                 {title}
                             </span>
+                            {count > 1 && (
+                                <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
+                                    ×{count}
+                                </span>
+                            )}
                             <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0">
                                 · {cat.tag}{isTest ? ' · Test' : ''}
                             </span>
@@ -229,9 +238,9 @@ const SystemNotificationCard = ({ msg, isNew, onDelete }) => {
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     hapticFeedback();
-                                    onDelete(msg.id);
+                                    onDelete();
                                 }}
-                                title="Ta bort"
+                                title={count > 1 ? `Ta bort alla (${count})` : 'Ta bort'}
                                 className="w-5 h-5 -mr-1 rounded flex items-center justify-center text-zinc-300 dark:text-zinc-600 sm:opacity-0 sm:group-hover:opacity-100 hover:text-zinc-600 dark:hover:text-zinc-300 transition-all active:scale-90"
                             >
                                 <window.Icon name="x" size={13} />
@@ -251,7 +260,7 @@ const SystemNotificationCard = ({ msg, isNew, onDelete }) => {
 };
 
 // --- 2. HUVUDKOMPONENT ---
-const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
+const ChatView = ({ user, setView, viewParams, isPopup, onClose, initialTab }) => {
     const [messages, setMessages] = useState([]);
     const [inputText, setInputText] = useState("");
     const [editingId, setEditingId] = useState(null);
@@ -270,7 +279,11 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
     const [galleryTab, setGalleryTab] = useState('image'); 
     
     const [filter, setFilter] = useState(viewParams?.filter || 'all');
-    const [chatTab, setChatTab] = useState('chat'); // 'chat' | 'system' | 'ai'
+    const [chatTab, setChatTab] = useState(initialTab || viewParams?.tab || 'chat'); // 'chat' | 'system' | 'ai'
+
+    useEffect(() => {
+        if (initialTab) setChatTab(initialTab);
+    }, [initialTab]);
     const [tabMenuOpen, setTabMenuOpen] = useState(false);
     const [readTick, setReadTick] = useState(0);
     const [prevSystemRead, setPrevSystemRead] = useState(() => parseInt(localStorage.getItem('autogrid_last_read_system') || '0', 10));
@@ -351,6 +364,47 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
         const batch = window.db.batch();
         systemDocs.forEach(m => batch.delete(window.db.collection("notes").doc(m.id)));
         await batch.commit();
+    };
+
+    const handleClearTestSystem = async () => {
+        hapticFeedback();
+        const testDocs = messages.filter(m => (m.sender === 'AutoGrid_System' || m.isSystem) && (m.text || '').trim().startsWith('[TEST]'));
+        if (testDocs.length === 0) return;
+        const batch = window.db.batch();
+        testDocs.forEach(m => batch.delete(window.db.collection("notes").doc(m.id)));
+        await batch.commit();
+    };
+
+    const handleDeleteSystemIds = async (ids) => {
+        if (!ids || ids.length === 0) return;
+        if (ids.length === 1) {
+            await window.db.collection("notes").doc(ids[0]).delete();
+            return;
+        }
+        const batch = window.db.batch();
+        ids.forEach(id => batch.delete(window.db.collection("notes").doc(id)));
+        await batch.commit();
+    };
+
+    const handleSystemCardClick = (msg) => {
+        const raw = (msg.text || '').replace(/^\[TEST\]\s*/i, '').trim();
+        const title = (raw.split('\n')[0] || '').toLowerCase();
+        const regMatch = raw.match(/\b[A-ZÅÄÖ]{3}\d{2}[A-Z0-9]\b/);
+
+        if (regMatch && window.openVehicleProfile) {
+            window.openVehicleProfile(regMatch[0]);
+            return;
+        }
+        if (title.includes('anteckning')) {
+            setView('DASHBOARD');
+            if (isPopup && onClose) onClose();
+        } else if (title.includes('morgon') || title.includes('förberedelse')) {
+            setView('CALENDAR');
+            if (isPopup && onClose) onClose();
+        } else if (title.includes('faktura') || title.includes('månad')) {
+            setView('STATISTICS');
+            if (isPopup && onClose) onClose();
+        }
     };
 
     useEffect(() => {
@@ -820,19 +874,19 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                                         <span className="text-[15px] font-black tracking-tight text-zinc-900 dark:text-white leading-none">
                                             {chatTab === 'chat' ? 'Chatt' : chatTab === 'ai' ? 'AutoGrid AI' : 'System'}
                                         </span>
-                                        <window.Icon
-                                            name="chevron-down"
-                                            size={15}
-                                            className={`text-zinc-400 transition-transform duration-200 ${tabMenuOpen ? 'rotate-180 text-orange-500' : ''}`}
-                                        />
                                         {otherUnreadCount > 0 && !tabMenuOpen && (
                                             <span
                                                 key={otherUnreadCount}
-                                                className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-gradient-to-b from-[#ff453a] to-[#e02d22] text-white text-[10px] font-bold tabular-nums leading-none flex items-center justify-center shadow-[0_2px_6px_rgba(255,59,48,0.45)] animate-in zoom-in-75 duration-200"
+                                                className="min-w-[16px] h-[16px] px-1 rounded-full bg-gradient-to-b from-[#ff453a] to-[#e02d22] text-white text-[10px] font-bold tabular-nums leading-none flex items-center justify-center shadow-[0_1px_4px_rgba(255,59,48,0.4)] animate-in zoom-in-75 duration-200"
                                             >
                                                 {otherUnreadCount > 99 ? '99+' : otherUnreadCount}
                                             </span>
                                         )}
+                                        <window.Icon
+                                            name="chevron-down"
+                                            size={14}
+                                            className={`text-zinc-400 transition-transform duration-200 ${tabMenuOpen ? 'rotate-180 text-orange-500' : ''}`}
+                                        />
                                     </div>
                                     <span className="text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400 leading-none mt-1">
                                         {chatTab === 'chat' ? 'Meddelanden & anteckningar' : chatTab === 'ai' ? 'Felkoder & diagnos' : 'Briefings & varningar'}
@@ -1023,12 +1077,31 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                                 );
                             }
 
+                            const hasTestMsgs = systemMsgs.some(m => (m.text || '').trim().startsWith('[TEST]'));
                             const grouped = [];
                             systemMsgs.forEach(msg => {
                                 const label = getDateLabel(msg.timestamp) || 'ÖVRIGT';
-                                const last = grouped[grouped.length - 1];
-                                if (last && last.label === label) last.items.push(msg);
-                                else grouped.push({ label, items: [msg] });
+                                let group = grouped.find(g => g.label === label);
+                                if (!group) {
+                                    group = { label, items: [] };
+                                    grouped.push(group);
+                                }
+                                const dedupKey = (msg.text || '').trim();
+                                const existing = group.items.find(item => item.dedupKey === dedupKey);
+                                const msgIsNew = getMsgTimeMs(msg) > prevSystemRead;
+                                if (existing) {
+                                    existing.ids.push(msg.id);
+                                    existing.count += 1;
+                                    if (msgIsNew) existing.isNew = true;
+                                } else {
+                                    group.items.push({
+                                        dedupKey,
+                                        msg,
+                                        ids: [msg.id],
+                                        count: 1,
+                                        isNew: msgIsNew
+                                    });
+                                }
                             });
 
                             return (
@@ -1039,20 +1112,34 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                                                 {group.label}
                                             </div>
                                             <div className="rounded-xl bg-white dark:bg-[#161e2e] border border-zinc-200/80 dark:border-white/[0.07] divide-y divide-zinc-100 dark:divide-white/[0.05] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-                                                {group.items.map(msg => (
+                                                {group.items.map(entry => (
                                                     <SystemNotificationCard
-                                                        key={msg.id}
-                                                        msg={msg}
-                                                        isNew={getMsgTimeMs(msg) > prevSystemRead}
-                                                        onDelete={(id) => window.db.collection("notes").doc(id).delete()}
+                                                        key={entry.msg.id}
+                                                        msg={entry.msg}
+                                                        isNew={entry.isNew}
+                                                        count={entry.count}
+                                                        onOpen={handleSystemCardClick}
+                                                        onDelete={() => handleDeleteSystemIds(entry.ids)}
                                                     />
                                                 ))}
                                             </div>
                                         </div>
                                     ))}
 
-                                    <div className="pt-2 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
-                                        Notiser äldre än 14 dagar rensas automatiskt
+                                    <div className="pt-2 flex items-center justify-center gap-2 flex-wrap text-[11px] text-zinc-400 dark:text-zinc-500">
+                                        <span>Notiser äldre än 14 dagar rensas automatiskt</span>
+                                        {hasTestMsgs && (
+                                            <>
+                                                <span>·</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={handleClearTestSystem}
+                                                    className="font-medium text-zinc-500 dark:text-zinc-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
+                                                >
+                                                    Rensa testnotiser
+                                                </button>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
                             );
