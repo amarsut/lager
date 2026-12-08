@@ -519,9 +519,18 @@ const App = () => {
     // DATA FETCHING
     useEffect(() => {
         if (!user) return;
-        if (!localStorage.getItem('autogrid_chat_last_read')) {
-            localStorage.setItem('autogrid_chat_last_read', String(Date.now()));
-        }
+        ['chat', 'ai', 'system'].forEach(t => {
+            if (!localStorage.getItem(`autogrid_last_read_${t}`)) {
+                localStorage.setItem(`autogrid_last_read_${t}`, String(Date.now()));
+            }
+        });
+
+        const getMsgTab = (msg) => {
+            if (msg.sender === 'AutoGrid_AI' || msg.isAiTrigger) return 'ai';
+            if (msg.sender === 'AutoGrid_System' || msg.isSystem) return 'system';
+            return 'chat';
+        };
+
         const getMsgTime = (msg) => {
             const t = msg.timestamp || msg.createdAt;
             if (!t) return 0;
@@ -532,23 +541,39 @@ const App = () => {
             return Number.isNaN(parsed) ? 0 : parsed;
         };
 
-        const unsubscribe = db.collection("notes").orderBy("timestamp", "desc").limit(150).onSnapshot(snap => {
-            if (snap.empty) { setUnreadCount(0); return; }
-            const allMsgs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setAllNotes(allMsgs);
+        let latestMsgs = [];
 
-            if (view === 'CHAT' || isChatOpen) {
-                localStorage.setItem('autogrid_chat_last_read', String(Date.now()));
+        const recalcUnread = () => {
+            const lastRead = {
+                chat: parseInt(localStorage.getItem('autogrid_last_read_chat') || '0', 10),
+                ai: parseInt(localStorage.getItem('autogrid_last_read_ai') || '0', 10),
+                system: parseInt(localStorage.getItem('autogrid_last_read_system') || '0', 10)
+            };
+            const count = latestMsgs.filter(msg => getMsgTime(msg) > lastRead[getMsgTab(msg)]).length;
+            setUnreadCount(count);
+        };
+
+        const unsubscribe = db.collection("notes").orderBy("timestamp", "desc").limit(150).onSnapshot(snap => {
+            if (snap.empty) {
+                latestMsgs = [];
+                setAllNotes([]);
                 setUnreadCount(0);
                 return;
             }
-
-            const lastRead = parseInt(localStorage.getItem('autogrid_chat_last_read') || '0', 10);
-            const count = allMsgs.filter(msg => getMsgTime(msg) > lastRead).length;
-            setUnreadCount(count);
+            latestMsgs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setAllNotes(latestMsgs);
+            recalcUnread();
         });
-        return () => unsubscribe();
-    }, [user, view, isChatOpen]);
+
+        window.addEventListener('autogrid-chat-read', recalcUnread);
+        window.addEventListener('storage', recalcUnread);
+
+        return () => {
+            unsubscribe();
+            window.removeEventListener('autogrid-chat-read', recalcUnread);
+            window.removeEventListener('storage', recalcUnread);
+        };
+    }, [user]);
 
     const navigateTo = useCallback((newView, params = null) => {
         triggerHaptic();
