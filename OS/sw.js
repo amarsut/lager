@@ -1,31 +1,39 @@
-// sw.js (AutoGrid Offline Core - Skottsäker)
-const CACHE_NAME = 'autogrid-os-v5'; // Uppdaterad version tvingar fram en ny installation
+// sw.js (AutoGrid Unified Core: Offline + Push)
+importScripts('https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/9.6.1/firebase-messaging-compat.js');
+
+const CACHE_NAME = 'autogrid-os-v7';
 
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './style.css',
   './calendar.css',
-  './app.js',
-  './dashboard.js',
+  './manifest.json',
+  './config.js',
+  './systemBriefing.js',
+  './settings.js',
   './reference.js',
   './chat.js',
   './supply.js',
   './garage.js',
   './lager.js',
+  './dashboard.js',
   './calendar.js',
   './newJob.js',
+  './prognos.js',
   './customers.js',
   './fleet.js',
   './statistics.js',
   './systemRadar.js',
   './spotlight.js',
-  './manifest.json',
+  './games.js',
+  './app.js',
   
   // Tredjepartsbibliotek
   'https://cdn.tailwindcss.com',
-  'https://unpkg.com/react@18/umd/react.development.js',
-  'https://unpkg.com/react-dom@18/umd/react-dom.development.js',
+  'https://unpkg.com/react@18/umd/react.production.min.js',
+  'https://unpkg.com/react-dom@18/umd/react-dom.production.min.js',
   'https://unpkg.com/@babel/standalone/babel.min.js',
   'https://unpkg.com/lucide@latest',
   'https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js',
@@ -34,7 +42,8 @@ const ASSETS_TO_CACHE = [
   'https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js',
   'https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js',
-  'https://www.gstatic.com/firebasejs/9.6.1/firebase-storage-compat.js'
+  'https://www.gstatic.com/firebasejs/9.6.1/firebase-storage-compat.js',
+  'https://www.gstatic.com/firebasejs/9.6.1/firebase-messaging-compat.js'
 ];
 
 self.addEventListener('install', (event) => {
@@ -43,7 +52,12 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME).then((cache) => {
       // Promise.allSettled gör att installationen INTE avbryts om en enda CDN-länk svajar
       return Promise.allSettled(
-        ASSETS_TO_CACHE.map(url => cache.add(url))
+        ASSETS_TO_CACHE.map(url => {
+          if (url.startsWith('http')) {
+            return fetch(new Request(url, { mode: 'no-cors' })).then(res => cache.put(url, res));
+          }
+          return cache.add(url);
+        })
       );
     })
   );
@@ -64,12 +78,14 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // 1. Släpp alltid igenom Firebase och externa API:er direkt
+  const url = event.request.url;
+  // 1. Släpp igenom Firestore/Auth/API-anrop, men INTE gstatic.com/firebasejs (som ska cachas!)
   if (
-      event.request.url.includes('firestore.googleapis.com') || 
-      event.request.url.includes('google.firestore') ||
-      event.request.url.includes('firebase') ||
-      event.request.url.includes('smhi.se')
+      url.includes('firestore.googleapis.com') || 
+      url.includes('identitytoolkit.googleapis.com') ||
+      url.includes('securetoken.googleapis.com') ||
+      url.includes('fcmregistrations.googleapis.com') ||
+      url.includes('smhi.se')
   ) {
     return; 
   }
@@ -81,7 +97,7 @@ self.addEventListener('fetch', (event) => {
     caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
       
       const fetchPromise = fetch(event.request).then((networkResponse) => {
-        if (networkResponse && networkResponse.ok) {
+        if (networkResponse && (networkResponse.ok || networkResponse.type === 'opaque')) {
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, networkResponse.clone());
           });
@@ -101,10 +117,72 @@ self.addEventListener('fetch', (event) => {
         if (response) return response;
         
         // 4. ULTIMAT FALLBACK: Om nätverket är dött och appen ber om en ny vy/sida, tvinga fram index.html
-        if (event.request.mode === 'navigate' || event.request.headers.get('accept').includes('text/html')) {
-           return caches.match('./index.html', { ignoreSearch: true });
+        const acceptHeader = event.request.headers.get('accept') || '';
+        if (event.request.mode === 'navigate' || acceptHeader.includes('text/html')) {
+          return caches.match('./index.html', { ignoreSearch: true });
         }
       });
+    })
+  );
+});
+
+// --- FIREBASE CLOUD MESSAGING (PUSH-NOTISER) ---
+if (!firebase.apps.length) {
+  firebase.initializeApp({
+    apiKey: "AIzaSyDwCQkUl-je3L3kF7EuxRC6Dm6Gw2N0nJw",
+    authDomain: "planerare-f6006.firebaseapp.com",
+    projectId: "planerare-f6006",
+    storageBucket: "planerare-f6006.firebasestorage.app",
+    messagingSenderId: "360462069749",
+    appId: "1:360462069749:web:c754879f3f75d5ef3cbabc"
+  });
+}
+
+const messaging = firebase.messaging();
+
+messaging.onBackgroundMessage((payload) => {
+  const d = payload.data || {};
+  const title = d.title || 'Chatt';
+  const body = d.body || 'Nytt meddelande';
+  const isCritical = d.critical === 'true';
+  const isAndroid = /Android/i.test(self.navigator?.userAgent || '');
+
+  const options = {
+    body,
+    ...(isAndroid ? { icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=' } : {}),
+    tag: d.tag || `autogrid-${Date.now()}`,
+    renotify: true,
+    requireInteraction: isCritical,
+    vibrate: isCritical ? [200, 100, 200, 100, 200] : [100, 50, 100],
+    actions: [
+      { action: 'open', title: 'Öppna' },
+      { action: 'close', title: 'Stäng' }
+    ],
+    data: { url: d.url || 'https://amarsut.github.io/lager/OS/#chat' }
+  };
+
+  if (d.image && d.image.startsWith('https://')) {
+    options.image = d.image;
+  }
+
+  return self.registration.showNotification(title, options);
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  if (event.action === 'close') return;
+
+  const targetUrl = event.notification.data?.url || 'https://amarsut.github.io/lager/OS/#chat';
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if (client.url.includes('/lager/OS/') && 'focus' in client) {
+          client.navigate(targetUrl);
+          return client.focus();
+        }
+      }
+      return clients.openWindow(targetUrl);
     })
   );
 });
