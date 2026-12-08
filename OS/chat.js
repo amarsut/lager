@@ -141,10 +141,79 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
     
     const [filter, setFilter] = useState(viewParams?.filter || 'all');
     const [chatTab, setChatTab] = useState('chat'); // 'chat' | 'system' | 'ai'
+    const [tabMenuOpen, setTabMenuOpen] = useState(false);
+    const [readTick, setReadTick] = useState(0);
     
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     const scrollRef = useRef(null);
     const menuRef = useRef(null);
+    const tabMenuRef = useRef(null);
+
+    const getMsgTab = (msg) => {
+        if (msg.sender === 'AutoGrid_AI' || msg.isAiTrigger) return 'ai';
+        if (msg.sender === 'AutoGrid_System' || msg.isSystem) return 'system';
+        return 'chat';
+    };
+
+    const getMsgTimeMs = (msg) => {
+        const t = msg.timestamp || msg.createdAt;
+        if (!t) return 0;
+        if (typeof t.toMillis === 'function') return t.toMillis();
+        if (typeof t.seconds === 'number') return t.seconds * 1000;
+        if (typeof t === 'number') return t;
+        const parsed = Date.parse(t);
+        return Number.isNaN(parsed) ? 0 : parsed;
+    };
+
+    const markTabAsRead = useCallback((tab) => {
+        localStorage.setItem(`autogrid_last_read_${tab}`, String(Date.now()));
+        setReadTick(t => t + 1);
+        window.dispatchEvent(new CustomEvent('autogrid-chat-read'));
+    }, []);
+
+    useEffect(() => {
+        ['chat', 'ai', 'system'].forEach(t => {
+            if (!localStorage.getItem(`autogrid_last_read_${t}`)) {
+                localStorage.setItem(`autogrid_last_read_${t}`, String(Date.now()));
+            }
+        });
+    }, []);
+
+    useEffect(() => {
+        markTabAsRead(chatTab);
+    }, [chatTab, messages.length, markTabAsRead]);
+
+    useEffect(() => {
+        const handleOutsideTabMenu = (e) => {
+            if (tabMenuOpen && tabMenuRef.current && !tabMenuRef.current.contains(e.target)) {
+                setTabMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutsideTabMenu);
+        document.addEventListener('touchstart', handleOutsideTabMenu);
+        return () => {
+            document.removeEventListener('mousedown', handleOutsideTabMenu);
+            document.removeEventListener('touchstart', handleOutsideTabMenu);
+        };
+    }, [tabMenuOpen]);
+
+    const tabUnread = React.useMemo(() => {
+        const counts = { chat: 0, ai: 0, system: 0 };
+        const lastRead = {
+            chat: parseInt(localStorage.getItem('autogrid_last_read_chat') || '0', 10),
+            ai: parseInt(localStorage.getItem('autogrid_last_read_ai') || '0', 10),
+            system: parseInt(localStorage.getItem('autogrid_last_read_system') || '0', 10)
+        };
+        messages.forEach(msg => {
+            const tab = getMsgTab(msg);
+            if (tab !== chatTab && getMsgTimeMs(msg) > lastRead[tab]) {
+                counts[tab] += 1;
+            }
+        });
+        return counts;
+    }, [messages, chatTab, readTick]);
+
+    const otherUnreadCount = tabUnread.chat + tabUnread.ai + tabUnread.system;
     const inputRef = useRef(null);
     const mediaRecorder = useRef(null);
     const audioChunks = useRef([]);
@@ -551,53 +620,134 @@ const ChatView = ({ user, setView, viewParams, isPopup, onClose }) => {
                 ></div>
                 
                 {/* Huvudinnehållet i Headern */}
-                {/* Huvudinnehållet i Headern */}
-                <div className="h-[64px] flex items-center justify-between px-2 sm:px-4 pointer-events-auto relative">
+                {/* Huvudinnehållet i Headern (Minimalistisk Apple/Linear-stil utan plottriga ramar) */}
+                <div className="h-[58px] flex items-center justify-between px-3 sm:px-5 pointer-events-auto relative border-b border-zinc-200/60 dark:border-white/5">
                     
-                    {/* VÄNSTER: Tillbaka-knapp */}
-                    <div className="flex items-center justify-start flex-1">
+                    {/* VÄNSTER: Tillbaka + Titel/Dropdown samlat */}
+                    <div className="flex items-center gap-1.5 min-w-0" ref={tabMenuRef}>
                         {!isPopup && (
-                            <button onClick={handleBack} className="w-10 h-10 flex items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-200 dark:hover:bg-white/10 transition-all active:scale-95">
-                                <window.Icon name="arrow-left" size={20} />
+                            <button
+                                type="button"
+                                onClick={handleBack}
+                                className="w-9 h-9 -ml-1 flex items-center justify-center rounded-xl text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors active:scale-95 shrink-0"
+                            >
+                                <window.Icon name="chevron-left" size={22} />
                             </button>
                         )}
+
+                        <div className="relative">
+                            <button
+                                type="button"
+                                onClick={() => setTabMenuOpen(prev => !prev)}
+                                className="flex items-center gap-2 px-2 py-1.5 rounded-xl hover:bg-zinc-200/60 dark:hover:bg-white/5 transition-colors active:scale-[0.98]"
+                            >
+                                <div className="flex flex-col items-start text-left">
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="text-[15px] font-black tracking-tight text-zinc-900 dark:text-white leading-none">
+                                            {chatTab === 'chat' ? 'Chatt' : chatTab === 'ai' ? 'AutoGrid AI' : 'System'}
+                                        </span>
+                                        <window.Icon
+                                            name="chevron-down"
+                                            size={15}
+                                            className={`text-zinc-400 transition-transform duration-200 ${tabMenuOpen ? 'rotate-180 text-orange-500' : ''}`}
+                                        />
+                                        {otherUnreadCount > 0 && !tabMenuOpen && (
+                                            <span
+                                                key={otherUnreadCount}
+                                                className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-gradient-to-b from-[#ff453a] to-[#e02d22] text-white text-[10px] font-bold tabular-nums leading-none flex items-center justify-center shadow-[0_2px_6px_rgba(255,59,48,0.45)] animate-in zoom-in-75 duration-200"
+                                            >
+                                                {otherUnreadCount > 99 ? '99+' : otherUnreadCount}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <span className="text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400 leading-none mt-1">
+                                        {chatTab === 'chat' ? 'Meddelanden & anteckningar' : chatTab === 'ai' ? 'Felkoder & diagnos' : 'Briefings & varningar'}
+                                    </span>
+                                </div>
+                            </button>
+
+                            {tabMenuOpen && (
+                                <div className="fixed inset-x-3 top-[62px] sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 w-auto sm:w-64 z-[200]">
+                                    <div className="bg-white/95 dark:bg-[#182032]/95 backdrop-blur-xl border border-zinc-200/90 dark:border-white/10 rounded-2xl shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-150 origin-top-left">
+                                        {[
+                                            { id: 'chat', label: 'Chatt', desc: 'Meddelanden & anteckningar', icon: 'message-square' },
+                                            { id: 'ai', label: 'AutoGrid AI', desc: 'Felkoder & diagnos', icon: 'sparkles' },
+                                            { id: 'system', label: 'System', desc: 'Briefings & varningar', icon: 'bell' }
+                                        ].map(tab => {
+                                            const isActive = chatTab === tab.id;
+                                            const count = tabUnread[tab.id] || 0;
+                                            return (
+                                                <button
+                                                    key={tab.id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setChatTab(tab.id);
+                                                        setFilter('all');
+                                                        setTabMenuOpen(false);
+                                                    }}
+                                                    className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition-all active:scale-[0.98] ${
+                                                        isActive
+                                                            ? 'bg-orange-50 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400'
+                                                            : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/5'
+                                                    }`}
+                                                >
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                                            isActive
+                                                                ? 'bg-orange-500 text-white shadow-sm'
+                                                                : 'bg-zinc-100 dark:bg-white/5 text-zinc-500 dark:text-zinc-400'
+                                                        }`}>
+                                                            <window.Icon name={tab.icon} size={15} />
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <div className="text-[13px] font-bold leading-tight">{tab.label}</div>
+                                                            <div className="text-[10.5px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">{tab.desc}</div>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                        {count > 0 && (
+                                                            <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-gradient-to-b from-[#ff453a] to-[#e02d22] text-white text-[10px] font-bold tabular-nums leading-none flex items-center justify-center shadow-[0_2px_6px_rgba(255,59,48,0.4)]">
+                                                                {count > 99 ? '99+' : count}
+                                                            </span>
+                                                        )}
+                                                        {isActive && (
+                                                            <window.Icon name="check" size={15} className="text-orange-500" />
+                                                        )}
+                                                    </div>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     </div>
-                    
-                    {/* MITTEN: Kompakt vy-väljare (Chatt -> AI -> System) */}
-                    <div className="flex justify-center shrink-0 mt-1">
+
+                    {/* HÖGER: Rena ikoner utan cirkelramar */}
+                    <div className="flex items-center gap-1 shrink-0">
                         <button
                             type="button"
-                            onClick={() => {
-                                const order = ['chat', 'ai', 'system'];
-                                const next = order[(order.indexOf(chatTab) + 1) % order.length];
-                                setChatTab(next);
-                                setFilter('all');
-                            }}
-                            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-zinc-200/70 dark:bg-white/10 hover:bg-zinc-200 dark:hover:bg-white/15 transition-all active:scale-95"
+                            onClick={() => handleFilterChange(filter === 'image' ? 'all' : 'image')}
+                            title={filter === 'image' ? 'Tillbaka till chatten' : 'Media & länkar'}
+                            className={`h-9 px-2.5 flex items-center gap-1.5 rounded-xl text-[12px] font-semibold transition-colors active:scale-95 ${
+                                filter === 'image'
+                                    ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
+                                    : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                            }`}
                         >
-                            <span className="text-[14px] font-bold tracking-tight text-zinc-900 dark:text-white">
-                                AutoGrid
-                            </span>
-                            <span className="text-[14px] font-medium text-orange-500">
-                                {chatTab === 'chat' ? 'Chatt' : chatTab === 'ai' ? 'AI' : 'System'}
-                            </span>
-                            <window.Icon name="chevron-down" size={14} className="text-zinc-500 dark:text-zinc-400 ml-0.5" />
+                            <window.Icon name={filter === 'image' ? 'message-square' : 'image'} size={18} />
+                            <span className="hidden sm:inline">{filter === 'image' ? 'Chatt' : 'Media'}</span>
                         </button>
-                    </div>
-
-                    {/* HÖGER: Galleri-piller (Återställd till originalet) & Stäng-knapp */}
-                    <div className="flex items-center justify-end gap-2 flex-1">
-                        <div className="flex bg-white/50 dark:bg-white/5 p-1.5 rounded-full border border-zinc-300/30 dark:border-white/5 shadow-sm">
-                            {['all', 'image'].map(f => (
-                                <button key={f} onClick={() => handleFilterChange(f)} className={`w-10 h-10 flex items-center justify-center rounded-full transition-all ${filter === f ? 'bg-white dark:bg-[#1e2330] text-orange-500 shadow-sm' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300'}`}>
-                                    <window.Icon name={f === 'all' ? 'list' : 'image'} size={18} className="pointer-events-none" />
-                                </button>
-                            ))}
-                        </div>
 
                         {isPopup && (
-                            <button onClick={onClose} className="w-12 h-12 flex items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-200 dark:hover:bg-white/10 transition-all active:scale-95 ml-1">
-                                <window.Icon name="x" size={24} />
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                title="Stäng chatt"
+                                className="w-9 h-9 flex items-center justify-center rounded-xl text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors active:scale-95"
+                            >
+                                <window.Icon name="x" size={20} />
                             </button>
                         )}
                     </div>
