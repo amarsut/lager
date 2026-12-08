@@ -79,15 +79,7 @@ window.CustomersView = ({ allJobs, setView, setEditingJob, viewParams }) => {
         if (window.lucide) window.lucide.createIcons();
     });
 
-    React.useEffect(() => {
-        if (viewParams && viewParams.selectedCustomer) {
-            setSelectedCustomer(viewParams.selectedCustomer);
-        } else {
-            setSelectedCustomer(null);
-        }
-        setShowAllVehicles(false);
-        setHistoryVisible(10);
-    }, [viewParams]);
+    // (Flyttad nedanför baseCustomerData för att kunna matcha kundnamn från Dashboard)
 
     React.useEffect(() => {
         setVisibleCount(20);
@@ -201,6 +193,25 @@ window.CustomersView = ({ allJobs, setView, setEditingJob, viewParams }) => {
         // Sortera alltid på inkomst som bas
         return processed.sort((a, b) => b.totalSpent - a.totalSpent);
     }, [allJobs]);
+
+    React.useEffect(() => {
+        if (viewParams?.selectedCustomer) {
+            setSelectedCustomer(viewParams.selectedCustomer);
+        } else if (viewParams?.customer || viewParams?.search) {
+            const target = String(viewParams.customer || viewParams.search).trim().toLowerCase();
+            const match = baseCustomerData.find(c => c.name.trim().toLowerCase() === target);
+            if (match) {
+                setSelectedCustomer(match);
+            } else {
+                setSelectedCustomer(null);
+                setSearchQuery(viewParams.search || viewParams.customer || '');
+            }
+        } else {
+            setSelectedCustomer(null);
+        }
+        setShowAllVehicles(false);
+        setHistoryVisible(10);
+    }, [viewParams, baseCustomerData]);
 
     // Filtrerad data för listan/söket
     const customerData = React.useMemo(() => {
