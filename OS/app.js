@@ -16,7 +16,7 @@ if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 
 // AKTIVERA OFFLINE-STÖD
-db.settings({ cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED });
+db.settings({ cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED, merge: true });
 db.enablePersistence({ synchronizeTabs: true }).catch(err => {
     console.warn("Offline persistence failed:", err.code);
 });
@@ -213,10 +213,12 @@ const App = () => {
     useEffect(() => {
         localStorage.setItem('sys_job_limit', enableJobLimit);
     }, [enableJobLimit]);
-    const [time, setTime] = useState(new Date());
     const [unreadCount, setUnreadCount] = useState(0);
+    const [chatUnreadCount, setChatUnreadCount] = useState(0);
+    const [systemUnreadCount, setSystemUnreadCount] = useState(0);
     const hasUnread = unreadCount > 0;
     const [isChatOpen, setIsChatOpen] = useState(false);
+    const [chatInitialTab, setChatInitialTab] = useState('chat');
 
     useEffect(() => {
         document.title = unreadCount > 0 ? `(${unreadCount}) AutoGrid` : 'AutoGrid';
@@ -292,12 +294,12 @@ const App = () => {
                 const regs = await navigator.serviceWorker.getRegistrations();
                 for (const r of regs) {
                     const scriptURL = r.active?.scriptURL || r.waiting?.scriptURL || r.installing?.scriptURL || '';
-                    if (scriptURL.includes('firebase-messaging-sw.js') && r.scope.includes('firebase-cloud-messaging-push-scope')) {
+                    if (scriptURL.includes('firebase-messaging-sw.js')) {
                         await r.unregister();
                     }
                 }
 
-                const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js?v=6');
+                const reg = await navigator.serviceWorker.register('./sw.js');
                 reg.update().catch(() => {});
 
                 if (!reg.active) {
@@ -511,6 +513,7 @@ const App = () => {
             
             .mobile-nav-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; flex: 1; height: 100%; transition: all 0.2s; border: none; background: transparent; }
             .mobile-nav-label { font-size: 8px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; transition: color 0.3s; }
+            .cv-card { content-visibility: auto; contain-intrinsic-size: 0 150px; }
             .privacy-mode .sensitive-data { filter: blur(6px); user-select: none; transition: filter 0.2s ease; }
             .privacy-mode .sensitive-data:hover { filter: blur(0); }
         `;
@@ -549,8 +552,18 @@ const App = () => {
                 ai: parseInt(localStorage.getItem('autogrid_last_read_ai') || '0', 10),
                 system: parseInt(localStorage.getItem('autogrid_last_read_system') || '0', 10)
             };
-            const count = latestMsgs.filter(msg => getMsgTime(msg) > lastRead[getMsgTab(msg)]).length;
-            setUnreadCount(count);
+            let chatCount = 0;
+            let sysCount = 0;
+            latestMsgs.forEach(msg => {
+                const tab = getMsgTab(msg);
+                if (getMsgTime(msg) > lastRead[tab]) {
+                    if (tab === 'system') sysCount += 1;
+                    else chatCount += 1;
+                }
+            });
+            setChatUnreadCount(chatCount);
+            setSystemUnreadCount(sysCount);
+            setUnreadCount(chatCount + sysCount);
         };
 
         const unsubscribe = db.collection("notes").orderBy("timestamp", "desc").limit(150).onSnapshot(snap => {
@@ -558,6 +571,8 @@ const App = () => {
                 latestMsgs = [];
                 setAllNotes([]);
                 setUnreadCount(0);
+                setChatUnreadCount(0);
+                setSystemUnreadCount(0);
                 return;
             }
             latestMsgs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
@@ -676,10 +691,8 @@ const App = () => {
 
     useEffect(() => { window.openEditModal = (jobId) => { const job = allJobs.find(j => j.id === jobId); if (job) navigateTo('NEW_JOB', { job: job }); }; }, [allJobs, navigateTo]);
 
-    useEffect(() => { 
-        const timer = setInterval(() => setTime(new Date()), 1000); 
-        setAppReady(true); 
-        return () => clearInterval(timer); 
+    useEffect(() => {
+        setAppReady(true);
     }, []);
 
     useEffect(() => { 
@@ -687,7 +700,7 @@ const App = () => {
             window.lucide.createIcons();
             setTimeout(() => window.lucide.createIcons(), 100);
         }
-    }, [view, allJobs, sidebarOpen, activeFilter, isDark, isSpotlightOpen, allNotes, appReady, isNightLight, isPrivacyMode]);
+    }, [view, allJobs, sidebarOpen, activeFilter, isDark, isSpotlightOpen, allNotes, appReady, isNightLight, isPrivacyMode, isChatOpen]);
 
     useEffect(() => {
         // Enklare och mycket mer stabil inloggningshanterare
@@ -884,18 +897,24 @@ const App = () => {
         window.projectedWasteOil = projectedWasteOil;
         window.upcomingBookedOil = upcomingBookedOil;
 
-        const run = () => window.runSystemBriefings({
-            db,
-            allJobs,
-            allLagerItems,
-            wasteOilVolume,
-            projectedWasteOil,
-            upcomingBookedOil,
-            tasks: window.dashboardTasks || []
-        });
-        run();
+        const run = () => {
+            if (document.hidden) return;
+            window.runSystemBriefings({
+                db,
+                allJobs,
+                allLagerItems,
+                wasteOilVolume,
+                projectedWasteOil,
+                upcomingBookedOil,
+                tasks: window.dashboardTasks || []
+            });
+        };
+        const initTimer = setTimeout(run, 2500);
         const interval = setInterval(run, 2 * 60 * 1000);
-        return () => clearInterval(interval);
+        return () => {
+            clearTimeout(initTimer);
+            clearInterval(interval);
+        };
     }, [user, allJobs, allLagerItems, wasteOilVolume, projectedWasteOil, upcomingBookedOil]);
 
     const statusCounts = useMemo(() => {
@@ -1089,28 +1108,46 @@ const App = () => {
 
                 <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
 
-                    {/* Svävande Chattbubbla */}
+                    {/* Svävande Notisklocka & Chattbubbla */}
                     {!isChatOpen && (
-                        <button 
-                            onClick={() => setIsChatOpen(!isChatOpen)} 
-                            className={`hidden lg:flex fixed bottom-8 right-8 w-16 h-16 rounded-full items-center justify-center transition-all duration-300 z-[300] animate-in zoom-in-50 duration-500 ${hasUnread ? 'bg-orange-500 text-white hover:scale-110 active:scale-95 shadow-[0_10px_30px_rgba(249,115,22,0.5)]' : 'bg-orange-500 text-black hover:scale-110 active:scale-95 shadow-[0_10px_30px_rgba(249,115,22,0.4)]'}`}
-                        >
-                            <window.Icon name="message-square" size={24} />
-                            {unreadCount > 0 && (
-                                <span key={unreadCount} className="absolute -top-0.5 -right-0.5 min-w-[20px] h-[20px] px-1.5 rounded-full bg-gradient-to-b from-[#ff453a] to-[#e02d22] text-white text-[11px] font-bold tabular-nums leading-none flex items-center justify-center ring-[2.5px] ring-[#fafafa] dark:ring-[#0f1522] shadow-[0_3px_10px_rgba(255,59,48,0.5)] animate-in zoom-in-75 duration-200">
-                                    {unreadCount > 99 ? '99+' : unreadCount}
-                                </span>
-                            )}
-                        </button>
+                        <div className="hidden lg:flex fixed bottom-8 right-8 items-center gap-2.5 z-[300] animate-in zoom-in-50 duration-500">
+                            <button
+                                type="button"
+                                onClick={() => { setChatInitialTab('system'); setIsChatOpen(true); }}
+                                title="Systemnotiser & briefings"
+                                className="relative w-11 h-11 rounded-full bg-white dark:bg-[#182032] border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:text-orange-500 dark:hover:text-orange-400 hover:scale-110 active:scale-95 shadow-lg flex items-center justify-center transition-all duration-300"
+                            >
+                                <window.Icon name="bell" size={18} />
+                                {systemUnreadCount > 0 && (
+                                    <span key={systemUnreadCount} className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-b from-[#ff453a] to-[#e02d22] text-white text-[10px] font-bold tabular-nums leading-none flex items-center justify-center ring-2 ring-[#fafafa] dark:ring-[#0f1522] shadow-[0_2px_8px_rgba(255,59,48,0.5)] animate-in zoom-in-75 duration-200">
+                                        {systemUnreadCount > 99 ? '99+' : systemUnreadCount}
+                                    </span>
+                                )}
+                            </button>
+
+                            <button 
+                                type="button"
+                                onClick={() => { setChatInitialTab('chat'); setIsChatOpen(true); }} 
+                                title="Chatt & AI"
+                                className={`relative w-16 h-16 rounded-full flex items-center justify-center transition-all duration-300 ${chatUnreadCount > 0 ? 'bg-orange-500 text-white hover:scale-110 active:scale-95 shadow-[0_10px_30px_rgba(249,115,22,0.5)]' : 'bg-orange-500 text-black hover:scale-110 active:scale-95 shadow-[0_10px_30px_rgba(249,115,22,0.4)]'}`}
+                            >
+                                <window.Icon name="message-square" size={24} />
+                                {chatUnreadCount > 0 && (
+                                    <span key={chatUnreadCount} className="absolute -top-0.5 -right-0.5 min-w-[20px] h-[20px] px-1.5 rounded-full bg-gradient-to-b from-[#ff453a] to-[#e02d22] text-white text-[11px] font-bold tabular-nums leading-none flex items-center justify-center ring-[2.5px] ring-[#fafafa] dark:ring-[#0f1522] shadow-[0_3px_10px_rgba(255,59,48,0.5)] animate-in zoom-in-75 duration-200">
+                                        {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
+                                    </span>
+                                )}
+                            </button>
+                        </div>
                     )}
 
                     {isChatOpen && window.innerWidth >= 1024 && window.ChatView && (
                         <>
-                            <div className="fixed inset-0 z-[490] bg-zinc-900/60 dark:bg-black/75 cursor-default animate-in fade-in duration-300" onClick={() => setIsChatOpen(false)}></div>
+                            <div className="fixed inset-0 z-[490] bg-black/25 dark:bg-black/45 backdrop-blur-[2px] cursor-default animate-in fade-in duration-200" onClick={() => setIsChatOpen(false)}></div>
                             
-                            {/* NY DRAWER (Fullhöjd, klistrad till höger, glider in från höger) */}
-                            <div className="hidden lg:block fixed top-0 right-0 bottom-0 z-[500] w-[675px] shadow-[-20px_0_60px_rgba(0,0,0,0.4)] border-l border-zinc-200/80 dark:border-[#2a3441] bg-white dark:bg-[#121826] animate-in slide-in-from-right fade-in duration-300">
-                                <window.ChatView user={user} setView={navigateTo} viewParams={viewParams} isPopup={true} onClose={() => setIsChatOpen(false)} />
+                            {/* SVÄVANDE CHATT-PANEL */}
+                            <div className="hidden lg:block fixed top-3 right-3 bottom-3 z-[500] w-[460px] xl:w-[500px] rounded-2xl overflow-hidden shadow-[0_24px_60px_-15px_rgba(0,0,0,0.35)] border border-zinc-200/80 dark:border-white/10 bg-[#f0f2f5] dark:bg-[#0f1522] animate-in slide-in-from-right-4 fade-in duration-200">
+                                <window.ChatView user={user} setView={navigateTo} viewParams={viewParams} isPopup={true} initialTab={chatInitialTab} onClose={() => setIsChatOpen(false)} />
                             </div>
                         </>
                     )}
@@ -1156,7 +1193,7 @@ const App = () => {
 
                     <div id="main-scroll-area" className={`flex-1 overflow-y-auto overscroll-none lg:p-8 space-y-6 pb-20 lg:pb-8 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] ${['DASHBOARD', 'PROGNOS', 'CALENDAR', 'NEW_JOB', 'CUSTOMERS', 'GARAGE', 'OIL_SUPPLY', 'ACTIVE_JOBS', 'VEHICLES', 'INVOICE', 'SETTINGS'].includes(view) ? 'p-0' : 'p-4'}`}>
                         {/* BEFINTLIGA VYER */}
-                        {view === 'DASHBOARD' && window.DashboardView && <window.DashboardView allJobs={allJobs} filteredJobs={filteredJobs} setEditingJob={setEditingJob} setView={navigateTo} activeFilter={activeFilter} setActiveFilter={setActiveFilter} statusCounts={statusCounts} globalSearch={globalSearch} setGlobalSearch={setGlobalSearch} isPrivacyMode={isPrivacyMode} setIsPrivacyMode={setIsPrivacyMode} />}
+                        {view === 'DASHBOARD' && window.DashboardView && <window.DashboardView allJobs={allJobs} allLagerItems={allLagerItems} filteredJobs={filteredJobs} setEditingJob={setEditingJob} setView={navigateTo} activeFilter={activeFilter} setActiveFilter={setActiveFilter} statusCounts={statusCounts} globalSearch={globalSearch} setGlobalSearch={setGlobalSearch} isPrivacyMode={isPrivacyMode} setIsPrivacyMode={setIsPrivacyMode} />}
                         {view === 'PROGNOS' && window.PrognosView && <window.PrognosView allJobs={allJobs} setView={navigateTo} />}
                         {view === 'NEW_JOB' && window.NewJobView && <window.NewJobView editingJob={editingJob} setView={navigateTo} allJobs={allJobs} />}
                         {view === 'GARAGE' && window.GarageView && <window.GarageView allJobs={allJobs} setView={navigateTo} />}
@@ -1204,7 +1241,7 @@ const App = () => {
                     </div>
 
                     {globalVehicle && window.VehicleProfileLoader && (
-                        <window.VehicleProfileLoader regnr={globalVehicle.regnr} highlightId={globalVehicle.highlightId} onClose={() => setGlobalVehicle(null)} setView={navigateTo} />
+                        <window.VehicleProfileLoader regnr={globalVehicle.regnr} highlightId={globalVehicle.highlightId} allJobs={allJobs} onClose={() => setGlobalVehicle(null)} setView={navigateTo} />
                     )}
                 </main>
             </div>
@@ -1644,10 +1681,41 @@ const OfflineIndicator = memo(() => {
     );
 });
 
+class ErrorBoundary extends React.Component {
+    constructor(props) {
+        super(props);
+        this.state = { hasError: false };
+    }
+    static getDerivedStateFromError() {
+        return { hasError: true };
+    }
+    componentDidCatch(error, info) {
+        console.error("AutoGrid ErrorBoundary:", error, info);
+    }
+    render() {
+        if (this.state.hasError) {
+            return (
+                <div className="min-h-screen flex flex-col items-center justify-center bg-[#09090b] text-white p-6 text-center font-sans">
+                    <div className="text-lg font-bold mb-2">Något gick fel</div>
+                    <p className="text-xs text-zinc-400 mb-5 max-w-xs">Ett oväntat fel uppstod i gränssnittet. Ladda om för att fortsätta.</p>
+                    <button
+                        type="button"
+                        onClick={() => window.location.reload()}
+                        className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                    >
+                        Ladda om AutoGrid
+                    </button>
+                </div>
+            );
+        }
+        return this.props.children;
+    }
+}
+
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
-    <>
+    <ErrorBoundary>
         <OfflineIndicator />
         <App />
-    </>
+    </ErrorBoundary>
 );
