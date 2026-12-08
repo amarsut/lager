@@ -169,6 +169,7 @@ window.NewJobView = ({ editingJob, setView, allJobs = [] }) => {
     const [activeSuggestionIndex, setActiveSuggestionIndex] = React.useState(-1);
     const [showGrunduppgifter, setShowGrunduppgifter] = React.useState(true); // Håller koll på om Steg 2-rutan är öppen
     const [availableDraft, setAvailableDraft] = React.useState(null); // NY: Håller koll på om ett utkast finns
+    const [isSaving, setIsSaving] = React.useState(false);
 
     // Ser till att rutan automatiskt öppnas igen när du klickar på "Skapa nytt jobb"
     React.useEffect(() => {
@@ -574,6 +575,8 @@ window.NewJobView = ({ editingJob, setView, allJobs = [] }) => {
 
     const handleSave = async (e, overrideStatus = null) => {
         if (e) e.preventDefault();
+        if (isSaving) return;
+        setIsSaving(true);
         try {
             const finalRegnr = (formData.regnr || '').toUpperCase().trim();
             const finalExpenses = (expenses || []).filter(ex => ex && (ex.desc || ex.amount)).map(ex => ({ 
@@ -600,7 +603,8 @@ window.NewJobView = ({ editingJob, setView, allJobs = [] }) => {
                 ...cleanFormData, status: finalStatus, betaltBelopp: totalPaidAmount, delbetalningar: finalPayments, 
                 regnr: finalRegnr, datum: formData.datum ? `${formData.datum}T${formData.tid || '16:30'}` : '', 
                 bilmodell: resolvedBilmodell, motorkod: resolvedMotorkod, miltal: resolvedMiltal,
-                årsmodell: resolvedArsmodell, vin: resolvedVin, utgifter: finalExpenses, deleted: false 
+                årsmodell: resolvedArsmodell, vin: resolvedVin, utgifter: finalExpenses, deleted: false,
+                updatedAt: new Date().toISOString()
             };
             
             if (activeJob && activeJob.id) await window.db.collection("jobs").doc(activeJob.id).set(data, { merge: true });
@@ -612,7 +616,8 @@ window.NewJobView = ({ editingJob, setView, allJobs = [] }) => {
             if (typeof setView === 'function') setView('DASHBOARD');
         } catch (error) {
             console.error("Fel vid sparande:", error);
-            alert("Kunde inte spara: " + error.message); 
+            alert("Kunde inte spara: " + error.message);
+            setIsSaving(false);
         }
     };
 
