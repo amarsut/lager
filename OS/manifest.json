@@ -5,8 +5,11 @@
   "start_url": "/lager/OS/index.html",
   "scope": "/lager/OS/",
   "display": "standalone",
-  "background_color": "#06080a",
-  "theme_color": "#09090b",
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "background_color": "#05070C",
+  "theme_color": "#05070C",
   "icons": [
         {
             "src": "icons/192x192.png",
