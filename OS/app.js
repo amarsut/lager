@@ -233,8 +233,39 @@ const App = () => {
             return [];
         }
     });
-    const [isSpotlightOpen, setIsSpotlightOpen] = useState(false);
+        const [isSpotlightOpen, setIsSpotlightOpen] = useState(false);
     const [globalVehicle, setGlobalVehicle] = useState(null);
+    const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+
+    useEffect(() => {
+        const onBeforeInstall = (e) => {
+            e.preventDefault();
+            window.__deferredPwaInstall = e;
+            setDeferredInstallPrompt(e);
+        };
+        const onAppInstalled = () => {
+            window.__deferredPwaInstall = null;
+            setDeferredInstallPrompt(null);
+        };
+        window.addEventListener('beforeinstallprompt', onBeforeInstall);
+        window.addEventListener('appinstalled', onAppInstalled);
+        return () => {
+            window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+            window.removeEventListener('appinstalled', onAppInstalled);
+        };
+    }, []);
+
+    useEffect(() => {
+        window.triggerPwaInstall = async () => {
+            const promptEvent = deferredInstallPrompt || window.__deferredPwaInstall;
+            if (!promptEvent || typeof promptEvent.prompt !== 'function') return false;
+            promptEvent.prompt();
+            await promptEvent.userChoice.catch(() => null);
+            window.__deferredPwaInstall = null;
+            setDeferredInstallPrompt(null);
+            return true;
+        };
+    }, [deferredInstallPrompt]);
 
     // Tvingar scroll-containern till toppen varje gång 'view' ändras
     useEffect(() => {
