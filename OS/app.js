@@ -239,10 +239,10 @@ const App = () => {
 
     useEffect(() => {
         const onBeforeInstall = (e) => {
-            e.preventDefault();
             window.__deferredPwaInstall = e;
             setDeferredInstallPrompt(e);
         };
+
         const onAppInstalled = () => {
             window.__deferredPwaInstall = null;
             setDeferredInstallPrompt(null);
