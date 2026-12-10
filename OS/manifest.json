@@ -2,8 +2,9 @@
   "name": "AutoGrid",
   "short_name": "AutoGrid",
   "description": "Logistics AutoGrid",
-  "start_url": "/lager/OS/index.html",
-  "scope": "/lager/OS/",
+  "id": "/lager/OS/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "launch_handler": {
     "client_mode": "focus-existing"
