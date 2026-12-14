@@ -67,54 +67,23 @@
     <div id="root"></div>
 
     <script src="systemBriefing.js"></script>
+    <script src="settings.js" type="text/babel"></script>
+    <script src="reference.js" type="text/babel"></script>
     <script src="config.js"></script>
-    <script>
-        (function () {
-            const babelFiles = [
-                'settings.js', 'reference.js', 'chat.js', 'supply.js', 'garage.js',
-                'lager.js', 'dashboard.js', 'calendar.js', 'newJob.js', 'prognos.js',
-                'customers.js', 'fleet.js', 'statistics.js', 'systemRadar.js',
-                'spotlight.js', 'games.js', 'app.js'
-            ];
-
-            async function runCachedBabelScripts() {
-                for (const file of babelFiles) {
-                    const cacheKey = 'ag_babel_v1_' + file;
-                    const cachedRaw = localStorage.getItem(cacheKey);
-                    const res = await fetch(file, { cache: 'default' });
-                    const src = await res.text();
-
-                    let compiledCode = null;
-                    if (cachedRaw) {
-                        try {
-                            const parsed = JSON.parse(cachedRaw);
-                            if (parsed.len === src.length && parsed.head === src.slice(0, 120) && parsed.code) {
-                                compiledCode = parsed.code;
-                            }
-                        } catch (e) {}
-                    }
-
-                    if (!compiledCode && window.Babel) {
-                        compiledCode = window.Babel.transform(src, { presets: ['react'] }).code;
-                        try {
-                            localStorage.setItem(cacheKey, JSON.stringify({
-                                len: src.length,
-                                head: src.slice(0, 120),
-                                code: compiledCode
-                            }));
-                        } catch (e) {}
-                    }
-
-                    const el = document.createElement('script');
-                    el.textContent = compiledCode || src;
-                    document.body.appendChild(el);
-                }
-            }
-
-            window.addEventListener('DOMContentLoaded', () => {
-                runCachedBabelScripts().catch(err => console.error('Babel cache load error:', err));
-            });
-        })();
-    </script>
+    <script src="chat.js" type="text/babel"></script>
+    <script src="supply.js" type="text/babel"></script>
+    <script src="garage.js" type="text/babel"></script>
+    <script src="lager.js" type="text/babel"></script> 
+    <script type="text/babel" src="dashboard.js"></script>
+    <script type="text/babel" src="calendar.js"></script>
+    <script src="newJob.js" type="text/babel"></script>
+    <script type="text/babel" src="prognos.js"></script>
+    <script src="customers.js" type="text/babel"></script>
+    <script src="fleet.js" type="text/babel"></script>
+    <script src="statistics.js" type="text/babel"></script>
+    <script type="text/babel" src="systemRadar.js"></script>
+    <script type="text/babel" src="spotlight.js"></script>
+    <script src="games.js" type="text/babel"></script>
+    <script src="app.js" type="text/babel"></script>
 </body>
 </html>
