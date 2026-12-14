@@ -96,15 +96,17 @@ self.addEventListener('fetch', (event) => {
     // MAGIN: ignoreSearch: true ignorerar ?homescreen=1 och liknande parametrar
     caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
       
-      // 2. Returnera cachen omedelbart om den finns och uppdatera i bakgrunden
+      // 2. Returnera cachen omedelbart utan att blockera eller konkurrera om nätverk/cache vid reload
       if (cachedResponse) {
-        fetch(event.request).then((networkResponse) => {
-          if (networkResponse && (networkResponse.ok || networkResponse.type === 'opaque')) {
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, networkResponse.clone());
-            });
-          }
-        }).catch(() => {});
+        if (event.request.mode !== 'navigate') {
+          fetch(event.request).then((networkResponse) => {
+            if (networkResponse && (networkResponse.ok || networkResponse.type === 'opaque')) {
+              caches.open(CACHE_NAME).then((cache) => {
+                cache.put(event.request, networkResponse.clone());
+              });
+            }
+          }).catch(() => {});
+        }
         return cachedResponse;
       }
 
