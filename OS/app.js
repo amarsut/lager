@@ -17,7 +17,7 @@ const db = firebase.firestore();
 
 // AKTIVERA OFFLINE-STÖD
 db.settings({ cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED, merge: true });
-db.enablePersistence({ synchronizeTabs: true }).catch(err => {
+db.enablePersistence({ synchronizeTabs: false }).catch(err => {
     console.warn("Offline persistence failed:", err.code);
 });
 
@@ -200,7 +200,13 @@ const App = () => {
     const [activeFilter, setActiveFilter] = useState('BOKAD');
     const [globalSearch, setGlobalSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState(''); // NY RAD
-    const [allJobs, setAllJobs] = useState([]);
+    const [allJobs, setAllJobs] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem('ag_jobs_cache_v1') || '[]');
+        } catch (e) {
+            return [];
+        }
+    });
 
     // NY EFFECT: Uppdaterar sökningen först när du slutat skriva i 250ms
     useEffect(() => {
@@ -775,7 +781,11 @@ const App = () => {
         const updateJobs = () => {
             const combined = [...recentJobs, ...activeJobs];
             const uniqueJobs = Array.from(new Map(combined.map(job => [job.id, job])).values());
-            setAllJobs(uniqueJobs.filter(j => !j.deleted));
+            const cleanJobs = uniqueJobs.filter(j => !j.deleted);
+            setAllJobs(cleanJobs);
+            try {
+                localStorage.setItem('ag_jobs_cache_v1', JSON.stringify(cleanJobs.slice(0, 120)));
+            } catch (e) {}
         };
 
         // Kollar om spärren är aktiv innan vi hämtar
