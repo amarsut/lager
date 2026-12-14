@@ -185,7 +185,12 @@ const App = () => {
     const [loading, setLoading] = useState(true);
     const [appReady, setAppReady] = useState(false);
     const [defaultView, setDefaultView] = useState(() => localStorage.getItem('sys_default_view') || 'DASHBOARD');
-    const [view, setView] = useState(() => localStorage.getItem('sys_default_view') || 'DASHBOARD');
+    const [view, setView] = useState(() => {
+        const hashView = window.location.hash.replace('#', '').split('/')[0].toUpperCase();
+        const validViews = ['DASHBOARD', 'PROGNOS', 'STATISTICS', 'CALENDAR', 'NEW_JOB', 'CUSTOMERS', 'OIL_SUPPLY', 'CHAT', 'LAGER', 'GARAGE', 'REFERENCE', 'SETTINGS'];
+        if (validViews.includes(hashView)) return hashView;
+        return sessionStorage.getItem('autogrid_last_view') || localStorage.getItem('sys_default_view') || 'DASHBOARD';
+    });
 
     useEffect(() => {
         localStorage.setItem('sys_default_view', defaultView);
@@ -597,7 +602,10 @@ const App = () => {
             setUnreadCount(chatCount + sysCount);
         };
 
-        const unsubscribe = db.collection("notes").orderBy("timestamp", "desc").limit(150).onSnapshot(snap => {
+        const unsubscribe = db.collection("notes")
+            .orderBy("timestamp", "desc")
+            .limit(40)
+            .onSnapshot({ includeMetadataChanges: false }, snap => {
             if (snap.empty) {
                 latestMsgs = [];
                 setAllNotes([]);
@@ -640,6 +648,7 @@ const App = () => {
              window.history.pushState({ view: newView, params: params }, "", hashPath);
         }
         setView(newView);
+        sessionStorage.setItem('autogrid_last_view', newView);
         
         // Tvinga webbläsaren att berätta för alla komponenter att URL:en har ändrats
         window.dispatchEvent(new Event('hashchange'));
@@ -726,12 +735,11 @@ const App = () => {
         setAppReady(true);
     }, []);
 
-    useEffect(() => { 
-        if (window.lucide) {
-            window.lucide.createIcons();
-            setTimeout(() => window.lucide.createIcons(), 100);
-        }
-    }, [view, allJobs, sidebarOpen, activeFilter, isDark, isSpotlightOpen, allNotes, appReady, isNightLight, isPrivacyMode, isChatOpen]);
+    useEffect(() => {
+        if (!window.lucide) return;
+        const rafId = requestAnimationFrame(() => window.lucide.createIcons());
+        return () => cancelAnimationFrame(rafId);
+    }, [view, sidebarOpen, activeFilter, isDark, isSpotlightOpen, isNightLight, isPrivacyMode, isChatOpen]);
 
     useEffect(() => {
         // Enklare och mycket mer stabil inloggningshanterare
@@ -773,20 +781,26 @@ const App = () => {
         // Kollar om spärren är aktiv innan vi hämtar
         let recentQuery = db.collection("jobs").orderBy("datum", "desc");
         if (enableJobLimit) {
-            recentQuery = recentQuery.limit(150);
+            recentQuery = recentQuery.limit(100);
         }
 
-        const unsubRecent = recentQuery.onSnapshot(snap => {
-            recentJobs = snap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
-            updateJobs();
-        });
+        const unsubRecent = recentQuery.onSnapshot(
+            { includeMetadataChanges: false },
+            snap => {
+                recentJobs = snap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+                updateJobs();
+            }
+        );
 
         const unsubActive = db.collection("jobs")
             .where("status", "in", ["BOKAD", "bokad", "OFFERERAD", "offererad", "FAKTURERAS", "faktureras"])
-            .onSnapshot(snap => {
-                activeJobs = snap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
-                updateJobs();
-            });
+            .onSnapshot(
+                { includeMetadataChanges: false },
+                snap => {
+                    activeJobs = snap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+                    updateJobs();
+                }
+            );
 
         return () => {
             unsubRecent();
@@ -940,13 +954,13 @@ const App = () => {
                 tasks: window.dashboardTasks || []
             });
         };
-        const initTimer = setTimeout(run, 2500);
-        const interval = setInterval(run, 2 * 60 * 1000);
+        const initTimer = setTimeout(run, 4000);
+        const interval = setInterval(run, 5 * 60 * 1000);
         return () => {
             clearTimeout(initTimer);
             clearInterval(interval);
         };
-    }, [user, allJobs, allLagerItems, wasteOilVolume, projectedWasteOil, upcomingBookedOil]);
+    }, [user?.uid]);
 
     const statusCounts = useMemo(() => {
         const counts = { 'ALLA': allJobs.length, 'BOKAD': 0, 'OFFERERAD': 0, 'EJ BOKAD': 0, 'KLAR': 0, 'FAKTURERAS': 0 };
@@ -973,12 +987,11 @@ const App = () => {
         return result;
     }, [debouncedSearch, activeFilter, allJobs]);
 
-    if (loading) return <SplashScreen />;
+    if (loading && !user) return null;
     if (!user) return <LoginScreen />;
 
     return (
         <>
-            {!appReady && <SplashScreen />}
 
             {!isOnline && (
                 <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] bg-red-500/95 text-white px-5 py-2.5 rounded-full text-[11px] font-bold tracking-widest uppercase backdrop-blur-md flex items-center gap-2 shadow-[0_10px_30px_rgba(239,68,68,0.4)] animate-in slide-in-from-top-4 fade-in duration-300">
