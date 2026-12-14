@@ -2,7 +2,7 @@
 importScripts('https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/9.6.1/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'autogrid-os-v7';
+const CACHE_NAME = 'autogrid-os-v8';
 
 const ASSETS_TO_CACHE = [
   './',
@@ -96,6 +96,18 @@ self.addEventListener('fetch', (event) => {
     // MAGIN: ignoreSearch: true ignorerar ?homescreen=1 och liknande parametrar
     caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
       
+      // 2. Returnera cachen omedelbart om den finns och uppdatera i bakgrunden
+      if (cachedResponse) {
+        fetch(event.request).then((networkResponse) => {
+          if (networkResponse && (networkResponse.ok || networkResponse.type === 'opaque')) {
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, networkResponse.clone());
+            });
+          }
+        }).catch(() => {});
+        return cachedResponse;
+      }
+
       const fetchPromise = fetch(event.request).then((networkResponse) => {
         if (networkResponse && (networkResponse.ok || networkResponse.type === 'opaque')) {
           caches.open(CACHE_NAME).then((cache) => {
@@ -106,11 +118,6 @@ self.addEventListener('fetch', (event) => {
       }).catch(() => {
         // Tyst felhantering när vi är offline
       });
-
-      // 2. Returnera cachen omedelbart om den finns
-      if (cachedResponse) {
-        return cachedResponse;
-      }
 
       // 3. Om den inte fanns i cachen, vänta på nätverket
       return fetchPromise.then(response => {
