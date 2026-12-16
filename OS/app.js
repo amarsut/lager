@@ -987,7 +987,13 @@ const App = () => {
         return result;
     }, [debouncedSearch, activeFilter, allJobs]);
 
-    if (loading && !user) return null;
+    if (loading && !user) {
+        return (
+            <div className="min-h-[100dvh] w-full flex items-center justify-center bg-zinc-50 dark:bg-[#09090b]">
+                <div className="w-6 h-6 rounded-full border-2 border-slate-300 dark:border-slate-700 border-t-blue-500 animate-spin"></div>
+            </div>
+        );
+    }
     if (!user) return <LoginScreen />;
 
     return (
