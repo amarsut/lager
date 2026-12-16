@@ -2,7 +2,7 @@
 importScripts('https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/9.6.1/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'autogrid-os-v8';
+const CACHE_NAME = 'autogrid-os-v9';
 
 const ASSETS_TO_CACHE = [
   './',
@@ -96,17 +96,14 @@ self.addEventListener('fetch', (event) => {
     // MAGIN: ignoreSearch: true ignorerar ?homescreen=1 och liknande parametrar
     caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
       
-      // 2. Returnera cachen omedelbart utan att blockera eller konkurrera om nätverk/cache vid reload
+      // 2. Returnera cachen omedelbart och uppdatera i bakgrunden (inkl. index.html)
       if (cachedResponse) {
-        if (event.request.mode !== 'navigate') {
-          fetch(event.request).then((networkResponse) => {
-            if (networkResponse && (networkResponse.ok || networkResponse.type === 'opaque')) {
-              caches.open(CACHE_NAME).then((cache) => {
-                cache.put(event.request, networkResponse.clone());
-              });
-            }
-          }).catch(() => {});
-        }
+        const bgUpdate = fetch(event.request, { cache: 'no-store' }).then((networkResponse) => {
+          if (networkResponse && (networkResponse.ok || networkResponse.type === 'opaque')) {
+            return caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse.clone()));
+          }
+        }).catch(() => {});
+        event.waitUntil(bgUpdate);
         return cachedResponse;
       }
 
